@@ -18,12 +18,12 @@ Services:
 
 | Service  | URL                                | Notes                                   |
 |----------|------------------------------------|-----------------------------------------|
-| frontend | http://localhost:5173              | Vite dev server, HMR enabled            |
+| frontend | http://localhost:5173              | Next.js dev server (App Router)         |
 | backend  | http://localhost:3000/api          | NestJS, global prefix `/api`            |
 | health   | http://localhost:3000/api/health   | Mongo ping check via `@nestjs/terminus` |
 | mongo    | mongodb://localhost:27017/cas      | Empty DB `cas` on first write           |
 
-`src/` directories are bind-mounted, so code edits hot-reload. If you change a `package.json` or add a dependency, rebuild with `docker compose up --build`.
+Frontend `app/`, `components/`, `hooks/`, `lib/`, `types/`, `styles/`, and `public/` are bind-mounted, so edits hot-reload. If you change `package.json` or add a dependency, rebuild with `docker compose up --build`.
 
 Common commands:
 
@@ -57,7 +57,7 @@ Frontend:
 cd frontend
 npm install
 npm run dev
-# Vite dev server on :5173
+# Next.js dev server on :5173
 ```
 
 ## Running the Playwright smoke test

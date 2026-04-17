@@ -4,7 +4,7 @@ Experimental rebuild of the CAS platform. This repository is the **initial boots
 
 ## Stack
 
-- **Frontend**: React + TypeScript + Tailwind CSS (Vite) &mdash; intentionally left as an empty shell. The other team will drop their existing frontend into [`frontend/src/`](frontend/src/).
+- **Frontend**: Next.js (App Router) + TypeScript + Tailwind CSS &mdash; intentionally left as a migration-ready shell. The other team can drop their existing app-router frontend into [`frontend/app/`](frontend/app/) and related folders.
 - **Backend**: NestJS (TypeScript), REST API under `/api`, connected to MongoDB via Mongoose.
 - **Database**: MongoDB 7 (containerised locally).
 - **Containerisation**: Docker + Docker Compose.
@@ -16,7 +16,7 @@ Experimental rebuild of the CAS platform. This repository is the **initial boots
 
 ```
 .
-|-- frontend/                 React + TS + Tailwind (empty shell)
+|-- frontend/                 Next.js + TS + Tailwind (migration-ready shell)
 |-- backend/                  NestJS + Mongoose + /api/health
 |-- docker-compose.yml        mongo + backend + frontend for local dev
 |-- .env.example              copy to .env to override defaults
@@ -39,7 +39,7 @@ docker compose up --build
 
 Then:
 
-- Frontend: <http://localhost:5173> &mdash; default Vite + Tailwind placeholder page.
+- Frontend: <http://localhost:5173> &mdash; default Next.js + Tailwind placeholder page.
 - Backend root: <http://localhost:3000/api> &mdash; returns service metadata.
 - Backend health: <http://localhost:3000/api/health> &mdash; returns `{ "status": "ok", "info": { "mongo": { "status": "up" } } }` once Mongo is reachable. This is the proof that the backend is linked to the (empty) database.
 

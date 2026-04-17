@@ -1,4 +1,4 @@
-# Development image: runs the Vite dev server with HMR for docker-compose.
+# Development image: runs the Next.js dev server for docker-compose.
 FROM node:20-alpine
 WORKDIR /app
 COPY package*.json ./

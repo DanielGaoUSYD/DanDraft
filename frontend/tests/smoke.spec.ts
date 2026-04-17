@@ -5,7 +5,7 @@ const backendUrl = process.env.BACKEND_URL ?? 'http://localhost:3000';
 test('frontend root serves the SPA', async ({ page }) => {
   const response = await page.goto('/');
   expect(response?.ok()).toBeTruthy();
-  await expect(page.locator('#root')).toBeAttached();
+  await expect(page.getByTestId('app-root')).toBeAttached();
 });
 
 test('backend /api/health reports mongo up', async () => {
