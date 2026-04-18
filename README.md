@@ -4,7 +4,7 @@ Experimental rebuild of the CAS platform. This repository is the **initial boots
 
 ## Stack
 
-- **Frontend**: Next.js (App Router) + TypeScript + Tailwind CSS &mdash; intentionally left as a migration-ready shell. The other team can drop their existing app-router frontend into [`frontend/app/`](frontend/app/) and related folders.
+- **Frontend**: Next.js (App Router) +React+ TypeScript + Tailwind CSS &mdash; intentionally left as a migration-ready shell. The other team can drop their existing app-router frontend into [`frontend/app/`](frontend/app/) and related folders.
 - **Backend**: NestJS (TypeScript), REST API under `/api`, connected to MongoDB via Mongoose.
 - **Database**: MongoDB Atlas (managed cloud cluster; connection string supplied via `MONGO_URI`).
 - **Containerisation**: Docker + Docker Compose.
@@ -16,7 +16,7 @@ Experimental rebuild of the CAS platform. This repository is the **initial boots
 
 ```
 .
-|-- frontend/                 Next.js + TS + Tailwind (migration-ready shell)
+|-- frontend/                 Next.js + TS + Tailwind (migration-ready shell)+React
 |-- backend/                  NestJS + Mongoose + /api/health
 |-- docker-compose.yml        backend + frontend for local dev (DB is Atlas)
 |-- .env.example              copy to .env and set MONGO_URI
