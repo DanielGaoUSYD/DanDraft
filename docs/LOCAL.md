@@ -1,16 +1,26 @@
 # Local development
 
-Two supported workflows: **all-in-Docker** (recommended, matches CI) and **native Node** (faster iteration once you have tooling installed).
+Two supported workflows: **all-in-Docker** (recommended, matches CI) and **native Node** (faster iteration once you have tooling installed). In both cases the database is **MongoDB Atlas**; there is no local Mongo container.
 
 ## Prerequisites
 
 - Docker Desktop 4.x or Docker Engine 24+ with Compose v2 (`docker compose` subcommand)
-- For native mode: Node.js 20.x and a local MongoDB 7 (or point `MONGO_URI` at the Mongo container)
+- For native mode: Node.js 20.x
+- A MongoDB Atlas cluster with:
+  - a DB user with `readWrite` on the target DB (default name: `cas`)
+  - a Network Access entry allowing your current IP
+  - the `mongodb+srv://...` connection string from **Atlas -> Clusters -> Connect -> Drivers**
+
+Put the connection string in a local `.env` at the repo root (gitignored):
+
+```bash
+cp .env.example .env
+# edit .env: paste the full mongodb+srv URI into MONGO_URI
+```
 
 ## 1. All-in-Docker (recommended)
 
 ```bash
-cp .env.example .env     # optional: change ports
 docker compose up --build
 ```
 
@@ -20,8 +30,7 @@ Services:
 |----------|------------------------------------|-----------------------------------------|
 | frontend | http://localhost:5173              | Next.js dev server (App Router)         |
 | backend  | http://localhost:3000/api          | NestJS, global prefix `/api`            |
-| health   | http://localhost:3000/api/health   | Mongo ping check via `@nestjs/terminus` |
-| mongo    | mongodb://localhost:27017/cas      | Empty DB `cas` on first write           |
+| health   | http://localhost:3000/api/health   | Atlas ping via `@nestjs/terminus`       |
 
 Frontend `app/`, `components/`, `hooks/`, `lib/`, `types/`, `styles/`, and `public/` are bind-mounted, so edits hot-reload. If you change `package.json` or add a dependency, rebuild with `docker compose up --build`.
 
@@ -29,25 +38,18 @@ Common commands:
 
 ```bash
 docker compose logs -f backend       # tail backend logs
-docker compose exec mongo mongosh    # open a mongo shell
 docker compose down                  # stop and remove containers
-docker compose down -v               # also wipe the Mongo volume
 ```
 
 ## 2. Native Node (no Docker for app code)
-
-Start only Mongo in a container:
-
-```bash
-docker compose up -d mongo
-```
 
 Backend:
 
 ```bash
 cd backend
 npm install
-MONGO_URI=mongodb://localhost:27017/cas npm run start:dev
+MONGO_URI='mongodb+srv://<user>:<password>@<cluster>.mongodb.net/cas?retryWrites=true&w=majority' \
+  npm run start:dev
 # listens on :3000, routes under /api
 ```
 
@@ -83,6 +85,10 @@ The HTML report is written to `frontend/playwright-report/`.
 
 ## Troubleshooting
 
-- **`backend` exits with `MongooseServerSelectionError`**: Mongo is not ready yet. Compose has a healthcheck + `depends_on: condition: service_healthy`, so this usually self-resolves within a few seconds. If it persists, check `docker compose logs mongo`.
-- **Port already in use**: edit `.env` to change `FRONTEND_PORT` / `BACKEND_PORT` / `MONGO_PORT`.
+- **`backend` exits with `MongooseServerSelectionError` / `querySrv ENOTFOUND`**: the backend cannot reach Atlas. Check, in order:
+  1. `MONGO_URI` is actually set in `.env` (and for native mode, exported into the shell).
+  2. The IP you are connecting from is in Atlas **Network Access**. If you are on a new network or VPN, add the current IP.
+  3. The DB user/password in the URI is correct and the user has access to the DB named in the URI path.
+- **Backend logs `MONGO_URI is not set`**: `.env` is missing or the value is empty. Copy from `.env.example` and fill it in; compose loads the repo-root `.env` automatically.
+- **Port already in use**: edit `.env` to change `FRONTEND_PORT` / `BACKEND_PORT`.
 - **HMR not working on frontend**: some hosts (Windows/WSL) need `CHOKIDAR_USEPOLLING=true`; add it to the `frontend` service `environment:` block in `docker-compose.yml` if needed.

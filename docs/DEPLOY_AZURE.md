@@ -16,15 +16,7 @@
 
 ### 1. Production MongoDB
 
-Not provisioned here. Pick one before the first real deploy:
-
-| Option                              | Pros                                                           | Cons                                                |
-|-------------------------------------|----------------------------------------------------------------|-----------------------------------------------------|
-| Azure Cosmos DB for MongoDB (vCore) | Native Azure, managed, Mongo 6 wire-compatible                 | Cost, some Mongo features missing                   |
-| MongoDB Atlas (on Azure)            | Full MongoDB, first-class tooling, network peering to Azure    | External vendor, separate billing                   |
-| Self-hosted Mongo container on ACA  | Cheapest, matches local                                        | Not production-grade, operational burden is ours    |
-
-Whichever is chosen, the backend only needs a `MONGO_URI` secret in each environment.
+**Chosen: MongoDB Atlas (on Azure).** The backend only needs a `MONGO_URI` secret in each environment; local dev, CI, and cloud all consume the same variable.
 
 ### 2. Ingress shape
 
