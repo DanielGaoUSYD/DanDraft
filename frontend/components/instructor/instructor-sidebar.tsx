@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useMemo, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
@@ -60,18 +60,23 @@ const menuItems = [
 
 export function InstructorSidebar() {
   const pathname = usePathname()
-  const [openMenus, setOpenMenus] = useState<string[]>([])
-
-  useEffect(() => {
-    const activeMenu = menuItems.find(
-      (item) =>
-        item.items?.some(
-          (subItem) =>
-            pathname === subItem.href || pathname.startsWith(subItem.href + "/")
-        )
+  const routeBasedOpen = useMemo(() => {
+    const activeMenu = menuItems.find((item) =>
+      item.items?.some(
+        (subItem) =>
+          pathname === subItem.href || pathname.startsWith(subItem.href + "/")
+      )
     )
-    setOpenMenus(activeMenu ? [activeMenu.title] : [])
+    return activeMenu ? [activeMenu.title] : []
   }, [pathname])
+
+  const [prevPathname, setPrevPathname] = useState(pathname)
+  const [openMenus, setOpenMenus] = useState<string[]>(routeBasedOpen)
+
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname)
+    setOpenMenus(routeBasedOpen)
+  }
 
   const toggleMenu = (title: string) => {
     setOpenMenus((prev) =>
