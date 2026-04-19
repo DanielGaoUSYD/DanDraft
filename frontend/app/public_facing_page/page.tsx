@@ -3,41 +3,88 @@ import { PublicFacingPageForm } from './public-facing-page-form';
 
 export default function PublicFacingPage() {
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-12 text-slate-900">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 lg:flex-row">
-        <section className="lg:w-2/5">
-          <Link
-            href="/"
-            className="inline-flex items-center text-sm font-medium text-slate-600 transition hover:text-slate-900"
-          >
-            Back to home
-          </Link>
+    <main className="min-h-screen bg-brand-950 px-6 py-10 text-white lg:px-8 lg:py-14">
+      <div className="mx-auto w-full max-w-7xl">
+        <Link
+          href="/"
+          className="inline-flex items-center rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white/80 transition hover:border-white/30 hover:bg-white/10 hover:text-white"
+        >
+          Back to home
+        </Link>
 
-          <span className="mt-6 inline-flex rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-white">
-            Public Project Proposal
-          </span>
-          <h1 className="mt-6 text-4xl font-semibold tracking-tight">
-            Submit your project proposal without creating an account.
-          </h1>
-          <p className="mt-4 text-base leading-7 text-slate-600">
-            Tell us about your project, goals, and contact details. Our admin
-            team will review the proposal and can invite approved applicants to
-            register as sponsors.
-          </p>
+        <div className="mt-8 flex flex-col gap-8 lg:mt-10 lg:flex-row lg:items-start">
+          <section className="lg:w-[42%] lg:pt-8">
+            <span className="inline-flex rounded-full border border-brand-400/40 bg-brand-400/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.24em] text-brand-100">
+              Public Project Proposal
+            </span>
+            <h1 className="mt-6 max-w-xl text-4xl font-semibold tracking-tight text-white sm:text-5xl">
+              Share your project idea with our team in one simple submission.
+            </h1>
+            <p className="mt-5 max-w-2xl text-base leading-8 text-slate-300">
+              Use this page to propose a project without creating an account
+              first. Tell us what you want to build, who it supports, and how to
+              reach you. We will review the proposal and contact suitable
+              applicants with the next steps.
+            </p>
 
-          <div className="mt-8 space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-lg font-semibold">What happens next</h2>
-            <ol className="space-y-3 text-sm leading-6 text-slate-600">
-              <li>1. Submit your proposal through this public form.</li>
-              <li>2. The proposal enters the admin review queue as pending.</li>
-              <li>3. If approved, an admin can invite you to register as a sponsor.</li>
-            </ol>
-          </div>
-        </section>
+            <div className="mt-8 rounded-3xl border border-white/10 bg-white/5 p-6 shadow-panel backdrop-blur">
+              <p className="text-sm font-semibold uppercase tracking-[0.22em] text-brand-100">
+                Why use this form
+              </p>
+              <div className="mt-4 grid gap-4 text-sm leading-7 text-slate-300 sm:grid-cols-2">
+                <div className="rounded-2xl border border-white/8 bg-white/5 p-4">
+                  Submit as a guest and share your idea before sponsor
+                  registration.
+                </div>
+                <div className="rounded-2xl border border-white/8 bg-white/5 p-4">
+                  Your details are used only for proposal review and follow-up
+                  communication.
+                </div>
+              </div>
+            </div>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:w-3/5 lg:p-8">
-          <PublicFacingPageForm />
-        </section>
+            <div className="mt-8 rounded-3xl border border-white/10 bg-brand-900/70 p-6 shadow-panel">
+              <h2 className="text-lg font-semibold text-white">
+                What happens next
+              </h2>
+              <ol className="mt-5 space-y-4">
+                {[
+                  'Submit your proposal with your project goals, contact details, and timeline.',
+                  'Our admin team reviews the proposal and checks whether it fits current priorities.',
+                  'If approved, you may be invited to continue as a registered sponsor.',
+                ].map((step, index) => (
+                  <li key={step} className="flex gap-4">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-400 text-sm font-semibold text-white">
+                      {index + 1}
+                    </span>
+                    <p className="pt-1 text-sm leading-7 text-slate-200">{step}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+
+          <section className="lg:w-[58%]">
+            <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-white shadow-panel">
+              <div className="border-b border-slate-200 bg-surface-50 px-6 py-5 sm:px-8">
+                <p className="text-sm font-semibold uppercase tracking-[0.2em] text-brand-700">
+                  Proposal details
+                </p>
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
+                  Complete the project submission form
+                </h2>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                  Provide enough detail for our team to understand your idea,
+                  expected scope, and how we can reach you after review.
+                </p>
+              </div>
+
+              <div className="px-6 py-6 sm:px-8 sm:py-8">
+                <PublicFacingPageForm />
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
     </main>
   );
