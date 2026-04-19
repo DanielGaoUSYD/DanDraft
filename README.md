@@ -6,7 +6,7 @@ This branch currently includes a first pass of a **public-facing project proposa
 
 ## Stack
 
-- **Frontend**: Next.js (App Router) + TypeScript + Tailwind CSS. The current frontend includes a placeholder landing page plus a public-facing proposal page at `/public_facing_page`.
+- **Frontend**: Next.js (App Router) +React+ TypeScript + Tailwind CSS &mdash; intentionally left as a migration-ready shell. The other team can drop their existing app-router frontend into [`frontend/app/`](frontend/app/) and related folders.
 - **Backend**: NestJS (TypeScript), REST API under `/api`, connected to MongoDB via Mongoose.
 - **Database**: MongoDB Atlas (managed cloud cluster; connection string supplied via `MONGO_URI`).
 - **Containerisation**: Docker + Docker Compose.

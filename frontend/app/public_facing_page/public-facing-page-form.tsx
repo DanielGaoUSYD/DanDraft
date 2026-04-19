@@ -83,16 +83,16 @@ export function PublicFacingPageForm() {
 
   return (
     <form className="space-y-6" onSubmit={handleSubmit}>
-      <div className="rounded-2xl border border-brand-100 bg-brand-50/70 px-4 py-4 text-sm text-brand-900 sm:px-5">
+      <div className="rounded-2xl border border-[#c9def5] bg-[#edf5fd] px-4 py-4 text-sm text-[#16385d] sm:px-5">
         <p className="font-semibold">Before you submit</p>
-        <p className="mt-1 leading-6 text-brand-800">
+        <p className="mt-1 leading-6 text-[#30557d]">
           Please include enough detail for our team to understand the purpose,
           scope, and expected timeline of your proposal. Fields marked with
           <span className="font-semibold"> *</span> are required.
         </p>
       </div>
 
-      <section className="space-y-5 rounded-2xl border border-slate-200 bg-surface-50 p-5">
+      <section className="space-y-5 rounded-2xl border border-slate-200 bg-[#f6faff] p-5">
         <SectionHeading
           eyebrow="Project overview"
           title="Describe the proposal"
@@ -135,7 +135,7 @@ export function PublicFacingPageForm() {
         />
       </section>
 
-      <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
+      <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <SectionHeading
           eyebrow="Contact details"
           title="Tell us who we should contact"
@@ -189,7 +189,7 @@ export function PublicFacingPageForm() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="inline-flex items-center justify-center rounded-xl bg-brand-900 px-6 py-3 text-sm font-semibold text-white shadow-card transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:bg-slate-400"
+            className="inline-flex items-center justify-center rounded-xl bg-[#4A90D9] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-[#4A90D9]/25 transition hover:bg-[#3A7BC8] disabled:cursor-not-allowed disabled:bg-slate-400"
           >
             {isSubmitting ? 'Submitting...' : 'Submit proposal'}
           </button>
@@ -212,7 +212,7 @@ function SectionHeading({
 }: SectionHeadingProps) {
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-brand-700">
+      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#2d6aa8]">
         {eyebrow}
       </p>
       <h3 className="mt-2 text-xl font-semibold tracking-tight text-slate-900">
@@ -244,7 +244,7 @@ function Field({
     <label className="block">
       <span className="mb-2 flex items-center gap-1 text-sm font-medium text-slate-700">
         {label}
-        {required ? <span className="text-brand-700">*</span> : null}
+        {required ? <span className="text-[#2d6aa8]">*</span> : null}
       </span>
       <input
         type={type}
@@ -252,7 +252,7 @@ function Field({
         value={value}
         onChange={onChange}
         required={required}
-        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
+        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-[#4A90D9] focus:ring-4 focus:ring-[#4A90D9]/15"
       />
     </label>
   );
@@ -277,7 +277,7 @@ function TextAreaField({
     <label className="block">
       <span className="mb-2 flex items-center gap-1 text-sm font-medium text-slate-700">
         {label}
-        {required ? <span className="text-brand-700">*</span> : null}
+        {required ? <span className="text-[#2d6aa8]">*</span> : null}
       </span>
       <textarea
         name={name}
@@ -285,7 +285,7 @@ function TextAreaField({
         onChange={onChange}
         required={required}
         rows={required ? 6 : 4}
-        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
+        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-[#4A90D9] focus:ring-4 focus:ring-[#4A90D9]/15"
       />
     </label>
   );

@@ -3,7 +3,7 @@ import { PublicFacingPageForm } from './public-facing-page-form';
 
 export default function PublicFacingPage() {
   return (
-    <main className="min-h-screen bg-brand-950 px-6 py-10 text-white lg:px-8 lg:py-14">
+    <main className="min-h-screen bg-[#0f1e35] px-6 py-10 text-white lg:px-8 lg:py-14">
       <div className="mx-auto w-full max-w-7xl">
         <Link
           href="/"
@@ -14,7 +14,7 @@ export default function PublicFacingPage() {
 
         <div className="mt-8 flex flex-col gap-8 lg:mt-10 lg:flex-row lg:items-start">
           <section className="lg:w-[42%] lg:pt-8">
-            <span className="inline-flex rounded-full border border-brand-400/40 bg-brand-400/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.24em] text-brand-100">
+            <span className="inline-flex rounded-full border border-[#4A90D9]/40 bg-[#4A90D9]/12 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.24em] text-[#9ec9f5]">
               Public Project Proposal
             </span>
             <h1 className="mt-6 max-w-xl text-4xl font-semibold tracking-tight text-white sm:text-5xl">
@@ -27,23 +27,23 @@ export default function PublicFacingPage() {
               applicants with the next steps.
             </p>
 
-            <div className="mt-8 rounded-3xl border border-white/10 bg-white/5 p-6 shadow-panel backdrop-blur">
-              <p className="text-sm font-semibold uppercase tracking-[0.22em] text-brand-100">
+            <div className="mt-8 rounded-3xl border border-white/10 bg-white/6 p-6 shadow-2xl backdrop-blur">
+              <p className="text-sm font-semibold uppercase tracking-[0.22em] text-[#9ec9f5]">
                 Why use this form
               </p>
               <div className="mt-4 grid gap-4 text-sm leading-7 text-slate-300 sm:grid-cols-2">
-                <div className="rounded-2xl border border-white/8 bg-white/5 p-4">
+                <div className="rounded-2xl border border-white/10 bg-[#17304f] p-4">
                   Submit as a guest and share your idea before sponsor
                   registration.
                 </div>
-                <div className="rounded-2xl border border-white/8 bg-white/5 p-4">
+                <div className="rounded-2xl border border-white/10 bg-[#17304f] p-4">
                   Your details are used only for proposal review and follow-up
                   communication.
                 </div>
               </div>
             </div>
 
-            <div className="mt-8 rounded-3xl border border-white/10 bg-brand-900/70 p-6 shadow-panel">
+            <div className="mt-8 rounded-3xl border border-[#4A90D9]/20 bg-[#142947] p-6 shadow-2xl">
               <h2 className="text-lg font-semibold text-white">
                 What happens next
               </h2>
@@ -54,7 +54,7 @@ export default function PublicFacingPage() {
                   'If approved, you may be invited to continue as a registered sponsor.',
                 ].map((step, index) => (
                   <li key={step} className="flex gap-4">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-400 text-sm font-semibold text-white">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#4A90D9] text-sm font-semibold text-white shadow-lg shadow-[#4A90D9]/25">
                       {index + 1}
                     </span>
                     <p className="pt-1 text-sm leading-7 text-slate-200">{step}</p>
@@ -65,9 +65,9 @@ export default function PublicFacingPage() {
           </section>
 
           <section className="lg:w-[58%]">
-            <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-white shadow-panel">
-              <div className="border-b border-slate-200 bg-surface-50 px-6 py-5 sm:px-8">
-                <p className="text-sm font-semibold uppercase tracking-[0.2em] text-brand-700">
+            <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-[#f8fbff] shadow-2xl shadow-black/20">
+              <div className="border-b border-slate-200 bg-[#eef5fc] px-6 py-5 sm:px-8">
+                <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#2d6aa8]">
                   Proposal details
                 </p>
                 <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
