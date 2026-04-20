@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AppController } from './app.controller';
+import { AuthModule } from './auth/auth.module';
 import { HealthModule } from './health/health.module';
 import { ProposalsModule } from './proposals/proposals.module';
 
@@ -21,6 +22,7 @@ import { ProposalsModule } from './proposals/proposals.module';
       },
     }),
     HealthModule,
+    AuthModule,
     ProposalsModule,
   ],
   controllers: [AppController],
