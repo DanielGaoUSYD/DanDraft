@@ -8,7 +8,7 @@ export default function GetStartedPage() {
   const router = useRouter()
 
   const handleTourist = () => {
-    window.open("http://localhost:5173/public_facing_page", "_blank")
+    router.push("/public_facing_page")
   }
 
   const handleLogin = () => {
