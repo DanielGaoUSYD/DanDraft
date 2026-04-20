@@ -1,20 +1,41 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type FormEvent } from "react"
 import { ChevronLeft, Eye, EyeOff } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { login, landingPathForRole } from "@/lib/api/auth"
+import { ApiError } from "@/lib/api/client"
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [formData, setFormData] = useState({ email: "", password: "" })
+  // Local UI state during login: submitting flag + inline error message
+  // (no toast, to keep the page self-contained).
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [errorMessage, setErrorMessage] = useState("")
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    // Backend will control role-based routing after authentication
-    // For demo purposes, route to admin portal
-    window.location.href = "/admin"
+    setIsSubmitting(true)
+    setErrorMessage("")
+    try {
+      const { user } = await login(formData.email.trim(), formData.password)
+      // Route to the role-specific dashboard returned by the backend;
+      // the page does not decide routing on its own.
+      window.location.href = landingPathForRole(user.role)
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+          ? err.message
+          : "Login failed"
+      setErrorMessage(message)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -49,6 +70,7 @@ export default function LoginPage() {
               <Label className="text-sm text-white/60">Email address</Label>
               <Input
                 type="email"
+                required
                 placeholder="Enter your email"
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -61,6 +83,7 @@ export default function LoginPage() {
               <div className="relative">
                 <Input
                   type={showPassword ? "text" : "password"}
+                  required
                   placeholder="Enter your password"
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
@@ -76,11 +99,18 @@ export default function LoginPage() {
               </div>
             </div>
 
+            {errorMessage ? (
+              <p className="rounded-md border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+                {errorMessage}
+              </p>
+            ) : null}
+
             <Button
               type="submit"
-              className="w-full h-11 text-base bg-[#4A90D9] hover:bg-[#3A7BC8] text-white mt-2"
+              disabled={isSubmitting}
+              className="w-full h-11 text-base bg-[#4A90D9] hover:bg-[#3A7BC8] text-white mt-2 disabled:opacity-60"
             >
-              Login
+              {isSubmitting ? "Signing in..." : "Login"}
             </Button>
           </form>
 

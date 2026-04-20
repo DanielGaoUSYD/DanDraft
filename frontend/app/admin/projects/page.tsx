@@ -1,14 +1,20 @@
 "use client"
 
-import { FileText, TrendingUp, Search } from "lucide-react"
+import { FileText, TrendingUp, Search, ListChecks } from "lucide-react"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import Link from "next/link"
 
 const projectModules = [
   {
+    title: "All Projects",
+    description: "Full list with filters and CSV export",
+    icon: ListChecks,
+    href: "/admin/projects/all",
+  },
+  {
     title: "Project Proposals",
-    description: "View and manage project proposals",
+    description: "Review guest submissions and confirm sponsor bindings",
     icon: FileText,
     href: "/admin/projects/proposal",
   },

@@ -1,10 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AdminExplorerModule } from './admin/explorer/admin-explorer.module';
 import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
+import { EmailModule } from './common/email/email.module';
 import { HealthModule } from './health/health.module';
-import { ProposalsModule } from './proposals/proposals.module';
+import { ProjectsModule } from './projects/projects.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -21,9 +24,12 @@ import { ProposalsModule } from './proposals/proposals.module';
         return { uri };
       },
     }),
-    HealthModule,
     AuthModule,
-    ProposalsModule,
+    EmailModule,
+    HealthModule,
+    ProjectsModule,
+    UsersModule,
+    AdminExplorerModule,
   ],
   controllers: [AppController],
 })

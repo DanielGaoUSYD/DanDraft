@@ -17,7 +17,7 @@ type Event = {
   dayOfWeek: number // 0 = Mon, 6 = Sun
 }
 
-// 以 2026-03-30 (周一) 为第0周基准
+// Reference week 0 anchored on Monday 2026-03-30.
 const BASE_MONDAY = new Date("2026-03-30")
 
 function getMondayOfWeek(weekOffset: number): Date {
@@ -43,7 +43,7 @@ function toDateString(d: Date): string {
   return d.toISOString().split("T")[0]
 }
 
-// 生成多周的示例事件数据（相对于基准周的偏移天数）
+// Mock events spanning multiple weeks, expressed as day offsets from the anchor week.
 const allEvents: Event[] = [
   // Week 0 (2026-03-30)
   {

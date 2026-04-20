@@ -13,6 +13,7 @@ export type JwtPayload = {
   sub: string;
   email: string;
   role: UserRole;
+  roles: UserRole[];
 };
 
 @Injectable()
@@ -40,10 +41,19 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    // Legacy documents written before the multi-role migration may not have
+    // `roles` populated yet (the backfill on UsersService boot covers them,
+    // but fall back defensively in case that has not run).
+    const roles =
+      Array.isArray(user.roles) && user.roles.length > 0
+        ? user.roles
+        : [user.role];
+
     const payload: JwtPayload = {
       sub: String(user._id),
       email: user.email,
       role: user.role,
+      roles,
     };
 
     return {
@@ -54,13 +64,22 @@ export class AuthService {
         id: String(user._id),
         email: user.email,
         role: user.role,
+        // Full permission set; the frontend persists this so the router and
+        // navigation can switch between role-specific shells without a
+        // re-login when an admin grants additional roles.
+        roles,
+        // The frontend dashboard greets the user with name / preferredName;
+        // it falls back to the email local part when both are empty.
+        name: user.name ?? null,
+        preferredName: user.preferredName ?? null,
       },
       redirectPath: this.resolveLoginRedirectPath(user.role),
     };
   }
 
   /**
-   * 按角色解析登录后前端路径；各分支实现拆在 `src/roles/*.role-definition.ts` 四个文件中。
+   * Resolve the post-login frontend path based on role. Branch implementations
+   * live under `src/roles/*.role-definition.ts` (one file per role).
    */
   private resolveLoginRedirectPath(role: UserRole): string {
     const path =

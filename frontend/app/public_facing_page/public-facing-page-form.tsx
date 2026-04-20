@@ -1,31 +1,33 @@
 'use client';
 
 import { ChangeEvent, FormEvent, useState } from 'react';
+import { guestSubmitProject, type DegreeType } from '@/lib/api/projects';
+import { ApiError } from '@/lib/api/client';
 
+// Fields are kept 1:1 with the backend GuestSubmitProjectDto: name /
+// degreeType / background / objectives / successMeasures /
+// contact{ name, email }. Legacy fields (organization, budget, timeline,
+// additionalNotes, ...) have no column in the backend schema and are
+// removed here so users can't fill in data that silently fails to persist.
 type FormValues = {
-  title: string;
-  organizationName: string;
+  name: string;
+  degreeType: DegreeType;
   contactName: string;
   contactEmail: string;
-  description: string;
-  expectedBudget: string;
-  timeline: string;
-  additionalNotes: string;
+  background: string;
+  objectives: string;
+  successMeasures: string;
 };
 
 const initialValues: FormValues = {
-  title: '',
-  organizationName: '',
+  name: '',
+  degreeType: 'POSTGRADUATE',
   contactName: '',
   contactEmail: '',
-  description: '',
-  expectedBudget: '',
-  timeline: '',
-  additionalNotes: '',
+  background: '',
+  objectives: '',
+  successMeasures: '',
 };
-
-const apiBaseUrl =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3000/api';
 
 export function PublicFacingPageForm() {
   const [values, setValues] = useState<FormValues>(initialValues);
@@ -34,10 +36,12 @@ export function PublicFacingPageForm() {
   const [successMessage, setSuccessMessage] = useState('');
 
   function handleChange(
-    event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+    event: ChangeEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >,
   ) {
     const { name, value } = event.target;
-    setValues((current) => ({ ...current, [name]: value }));
+    setValues((current) => ({ ...current, [name]: value } as FormValues));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -47,34 +51,31 @@ export function PublicFacingPageForm() {
     setSuccessMessage('');
 
     try {
-      const response = await fetch(`${apiBaseUrl}/proposals`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
+      await guestSubmitProject({
+        name: values.name.trim(),
+        degreeType: values.degreeType,
+        background: values.background.trim(),
+        objectives: values.objectives.trim(),
+        successMeasures: values.successMeasures.trim(),
+        contact: {
+          name: values.contactName.trim() || undefined,
+          email: values.contactEmail.trim(),
         },
-        body: JSON.stringify(values),
       });
-
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as
-          | { message?: string | string[] }
-          | null;
-        const message = Array.isArray(payload?.message)
-          ? payload.message.join(', ')
-          : payload?.message;
-
-        throw new Error(message ?? 'Unable to submit your proposal right now.');
-      }
 
       setValues(initialValues);
       setSuccessMessage(
-        'Your project proposal has been submitted and is now waiting for admin review.',
+        'Your project proposal has been submitted and is now waiting for admin review. Once approved, we will email you a sponsor account so you can continue to maintain this project.',
       );
     } catch (error) {
+      // class-validator errors arrive as string arrays; ApiError already
+      // flattens them into a single human-readable message.
       setErrorMessage(
-        error instanceof Error
+        error instanceof ApiError
           ? error.message
-          : 'Unable to submit your proposal right now.',
+          : error instanceof Error
+            ? error.message
+            : 'Unable to submit your proposal right now.',
       );
     } finally {
       setIsSubmitting(false);
@@ -87,7 +88,7 @@ export function PublicFacingPageForm() {
         <p className="font-semibold">Before you submit</p>
         <p className="mt-1 leading-6 text-[#30557d]">
           Please include enough detail for our team to understand the purpose,
-          scope, and expected timeline of your proposal. Fields marked with
+          scope, and expected outcomes. Fields marked with
           <span className="font-semibold"> *</span> are required.
         </p>
       </div>
@@ -96,40 +97,47 @@ export function PublicFacingPageForm() {
         <SectionHeading
           eyebrow="Project overview"
           title="Describe the proposal"
-          description="Start with the core information about the idea you want us to review."
+          description="Tell us what the project is and who it is for."
         />
         <div className="grid gap-5 md:grid-cols-2">
           <Field
             label="Project title"
-            name="title"
-            value={values.title}
+            name="name"
+            value={values.name}
             onChange={handleChange}
             required
           />
-          <Field
-            label="Organisation or individual"
-            name="organizationName"
-            value={values.organizationName}
+          <SelectField
+            label="Degree type"
+            name="degreeType"
+            value={values.degreeType}
             onChange={handleChange}
-          />
-          <Field
-            label="Expected budget"
-            name="expectedBudget"
-            value={values.expectedBudget}
-            onChange={handleChange}
-          />
-          <Field
-            label="Preferred timeline"
-            name="timeline"
-            value={values.timeline}
-            onChange={handleChange}
+            required
+            options={[
+              { value: 'UNDERGRADUATE', label: 'Undergraduate' },
+              { value: 'POSTGRADUATE', label: 'Postgraduate' },
+            ]}
           />
         </div>
 
         <TextAreaField
-          label="Project description"
-          name="description"
-          value={values.description}
+          label="Background"
+          name="background"
+          value={values.background}
+          onChange={handleChange}
+          required
+        />
+        <TextAreaField
+          label="Objectives"
+          name="objectives"
+          value={values.objectives}
+          onChange={handleChange}
+          required
+        />
+        <TextAreaField
+          label="Success measures"
+          name="successMeasures"
+          value={values.successMeasures}
           onChange={handleChange}
           required
         />
@@ -139,7 +147,7 @@ export function PublicFacingPageForm() {
         <SectionHeading
           eyebrow="Contact details"
           title="Tell us who we should contact"
-          description="We use these details only to follow up on your proposal after the review."
+          description="After review, we will email this address with the next steps, including a sponsor account if your proposal is approved."
         />
         <div className="grid gap-5 md:grid-cols-2">
           <Field
@@ -147,7 +155,6 @@ export function PublicFacingPageForm() {
             name="contactName"
             value={values.contactName}
             onChange={handleChange}
-            required
           />
           <Field
             label="Contact email"
@@ -158,13 +165,6 @@ export function PublicFacingPageForm() {
             required
           />
         </div>
-
-        <TextAreaField
-          label="Additional notes"
-          name="additionalNotes"
-          value={values.additionalNotes}
-          onChange={handleChange}
-        />
       </section>
 
       <div className="space-y-4">
@@ -284,9 +284,49 @@ function TextAreaField({
         value={value}
         onChange={onChange}
         required={required}
-        rows={required ? 6 : 4}
+        rows={required ? 5 : 4}
         className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-[#4A90D9] focus:ring-4 focus:ring-[#4A90D9]/15"
       />
+    </label>
+  );
+}
+
+type SelectFieldProps = {
+  label: string;
+  name: keyof FormValues;
+  onChange: (event: ChangeEvent<HTMLSelectElement>) => void;
+  required?: boolean;
+  value: string;
+  options: { value: string; label: string }[];
+};
+
+function SelectField({
+  label,
+  name,
+  onChange,
+  required = false,
+  value,
+  options,
+}: SelectFieldProps) {
+  return (
+    <label className="block">
+      <span className="mb-2 flex items-center gap-1 text-sm font-medium text-slate-700">
+        {label}
+        {required ? <span className="text-[#2d6aa8]">*</span> : null}
+      </span>
+      <select
+        name={name}
+        value={value}
+        onChange={onChange}
+        required={required}
+        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-[#4A90D9] focus:ring-4 focus:ring-[#4A90D9]/15"
+      >
+        {options.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
     </label>
   );
 }

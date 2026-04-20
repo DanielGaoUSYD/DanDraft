@@ -21,6 +21,8 @@ blob-report/
 .idea/
 .vscode/
 *.log
+# TypeScript incremental build cache (do not commit)
+*.tsbuildinfo
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

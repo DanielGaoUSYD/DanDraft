@@ -10,6 +10,7 @@ import {
   Settings,
   LogOut,
   ChevronRight,
+  UserCircle,
 } from "lucide-react"
 
 import {
@@ -30,6 +31,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 import { Button } from "@/components/ui/button"
+import { logout } from "@/lib/api/auth"
 
 const menuItems = [
   {
@@ -46,6 +48,11 @@ const menuItems = [
     title: "Schedule",
     icon: Calendar,
     href: "/sponsor/schedule",
+  },
+  {
+    title: "My Profile",
+    icon: UserCircle,
+    href: "/sponsor/profile",
   },
   {
     title: "Settings",
@@ -188,7 +195,10 @@ export function SponsorSidebar() {
       <SidebarFooter className="p-4">
         <Button
           variant="outline"
-          onClick={() => (window.location.href = "/login")}
+          onClick={() => {
+            logout()
+            window.location.href = "/login"
+          }}
           className="w-full justify-start gap-2 border-gray-300 bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-700 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
         >
           <LogOut className="h-4 w-4" />

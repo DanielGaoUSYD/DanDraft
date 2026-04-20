@@ -9,9 +9,11 @@ import {
   Users,
   UsersRound,
   Building2,
+  Database,
   Settings,
   LogOut,
   ChevronRight,
+  UserCircle,
 } from "lucide-react"
 
 import {
@@ -32,6 +34,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 import { Button } from "@/components/ui/button"
+import { logout } from "@/lib/api/auth"
 
 const menuItems = [
   {
@@ -44,14 +47,25 @@ const menuItems = [
     icon: FolderKanban,
     href: "/admin/projects",
     items: [
+      { title: "All Projects", href: "/admin/projects/all" },
       { title: "Project Proposal", href: "/admin/projects/proposal" },
       { title: "Project Progress", href: "/admin/projects/progress" },
     ],
   },
   {
-    title: "Students",
+    title: "Users",
     icon: Users,
-    href: "/admin/students",
+    href: "/admin/users",
+    // One sub-page per role for quick role-scoped navigation; "All users"
+    // stays as the cross-role search entry point.
+    items: [
+      { title: "Students", href: "/admin/users/students" },
+      { title: "Sponsors", href: "/admin/users/sponsors" },
+      { title: "Instructors", href: "/admin/users/instructors" },
+      { title: "Admins", href: "/admin/users/admins" },
+      { title: "All users", href: "/admin/users" },
+      { title: "Bulk upload", href: "/admin/users/bulk-upload" },
+    ],
   },
   {
     title: "Capstone Teams",
@@ -68,14 +82,20 @@ const menuItems = [
     icon: Building2,
     href: "/admin/sponsor",
     items: [
-      { title: "Sponsor Project", href: "/admin/sponsor/project" },
+      // The Sponsor Project entry now lives under Users > Sponsors;
+      // Feedback remains as a placeholder page.
       { title: "Sponsor Feedback", href: "/admin/sponsor/feedback" },
     ],
   },
   {
-    title: "User Management",
-    icon: Users,
-    href: "/admin/user-management",
+    title: "Data Explorer",
+    icon: Database,
+    href: "/admin/data-explorer",
+  },
+  {
+    title: "My Profile",
+    icon: UserCircle,
+    href: "/admin/profile",
   },
   {
     title: "Settings",
@@ -219,7 +239,10 @@ export function AdminSidebar() {
       <SidebarFooter className="p-4">
         <Button
           variant="outline"
-          onClick={() => window.location.href = "/login"}
+          onClick={() => {
+            logout()
+            window.location.href = "/login"
+          }}
           className="w-full justify-start gap-2 border-gray-300 bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-700 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
         >
           <LogOut className="h-4 w-4" />

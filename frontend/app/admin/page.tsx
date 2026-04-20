@@ -3,6 +3,11 @@
 import Link from "next/link"
 import { Card, CardContent } from "@/components/ui/card"
 import { UsersRound, FolderKanban, BookOpen } from "lucide-react"
+import {
+  useStoredEmail,
+  useStoredName,
+  useStoredRole,
+} from "@/lib/hooks/use-stored-session"
 
 const dashboardItems = [
   {
@@ -25,15 +30,30 @@ const dashboardItems = [
   },
 ]
 
-export default function TutorDashboardPage() {
+export default function AdminDashboardPage() {
+  // Read the signed-in user's details from localStorage via SSR-safe hooks.
+  // Each hook returns `null` during server render / first client render, then
+  // flips to the real value after hydration. No setState-in-effect involved.
+  const email = useStoredEmail()
+  const role = useStoredRole()
+  const name = useStoredName()
+
+  // Prefer the name / preferredName stored at login; fall back to the
+  // email local part.
+  const displayName = name ?? (email ? email.split("@")[0] : "there")
+
   return (
     <div className="p-6 md:p-8 max-w-4xl mx-auto">
       {/* Welcome Header */}
       <div className="text-center mb-10">
         <h1 className="text-3xl md:text-4xl font-light text-foreground mb-2">
-          Welcome to your dashboard, <span className="font-normal">Alice</span>
+          Welcome to your dashboard,{" "}
+          <span className="font-normal">{displayName}</span>
         </h1>
-        <p className="text-muted-foreground">USYD/Alice/@teachable.com</p>
+        <p className="text-muted-foreground">
+          {email ?? "Not signed in"}
+          {role ? ` · ${role}` : ""}
+        </p>
       </div>
 
       {/* Dashboard Cards */}

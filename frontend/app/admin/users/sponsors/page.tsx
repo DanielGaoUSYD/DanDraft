@@ -1,0 +1,15 @@
+"use client"
+
+import { UsersListView } from "@/components/admin/users-list-view"
+
+export default function AdminSponsorsPage() {
+  return (
+    <UsersListView
+      title="Sponsors"
+      subtitle="All sponsor accounts. New sponsors added here get a sponsorNo automatically."
+      roleFilter="sponsor"
+      newUserDefaultRole="sponsor"
+      lockNewUserRole
+    />
+  )
+}
