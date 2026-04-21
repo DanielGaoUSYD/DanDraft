@@ -1,9 +1,8 @@
 "use client"
 
 // Student-facing project browser: server-side pagination + search, sorted
-// by popularity (descending) on the backend. Shows projects in
-// submitted / under_review / approved via a single multi-status request
-// (`lifecycleStatuses`), replacing the old 3x parallel page-size-100 fetch.
+// by popularity (descending). The API only returns `released` proposals for
+// student catalogue viewers (see backend `isReleasedOnlyCatalogViewer`).
 
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -26,8 +25,8 @@ import {
 import { ApiError } from "@/lib/api/client"
 import { Pagination, DEFAULT_PAGE_SIZE } from "@/components/common/pagination"
 
-// Lifecycle states students may vote on (mirrors backend VOTABLE_LIFECYCLE_STATUSES).
-const VOTABLE_STATUSES = "submitted,under_review,approved"
+// Explicit filter for clarity; the backend also enforces released-only lists.
+const VOTABLE_STATUSES = "released"
 
 const RANKS: Array<{ rank: 1 | 2 | 3; label: string }> = [
   { rank: 1, label: "1st" },

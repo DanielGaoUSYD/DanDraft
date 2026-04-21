@@ -24,10 +24,12 @@ import { RolesGuard } from '../common/auth/roles.guard';
 import { AuthUser } from '../common/auth/auth.types';
 import { UserRole } from '../roles/user-role.enum';
 import { CastVoteDto } from './dto/cast-vote.dto';
+import { CreateLifecycleRequestDto } from './dto/create-lifecycle-request.dto';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { ExportProjectsDto } from './dto/export-projects.dto';
 import { GuestSubmitProjectDto } from './dto/guest-submit-project.dto';
 import { ListProjectsDto } from './dto/list-projects.dto';
+import { ResolveLifecycleRequestDto } from './dto/resolve-lifecycle-request.dto';
 import { SponsorConfirmDto } from './dto/sponsor-confirm.dto';
 import { UpdateLifecycleStatusDto } from './dto/update-status.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
@@ -107,17 +109,67 @@ export class ProjectsController {
     return this.projects.approveGuestSubmission(id, user);
   }
 
-  // Admin binds the project to an actual sponsor user once the guest is promoted.
+  // Admin binds sponsor or the bound sponsor confirms submission → `submitted`.
   @Post(':id/sponsor-confirm')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN, UserRole.SPONSOR)
   sponsorConfirm(
     @Param('id') id: string,
     @Body() dto: SponsorConfirmDto,
     @CurrentUser() user: AuthUser,
   ) {
     return this.projects.confirmSponsor(id, dto, user);
+  }
+
+  // Sponsor backs out of `pending_sponsor_confirmation` into `draft`.
+  @Post(':id/sponsor-withdraw-to-draft')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SPONSOR)
+  sponsorWithdrawToDraft(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.projects.sponsorWithdrawToDraftFromConfirmation(id, user);
+  }
+
+  // Draft → submitted (sponsor owner or admin). Used after editing a withdrawn draft.
+  @Post(':id/submit-for-review')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SPONSOR, UserRole.ADMIN)
+  submitDraftForReview(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.projects.submitDraftForReview(id, user);
+  }
+
+  // Sponsor requests withdraw-to-draft or close (admin must resolve).
+  @Post(':id/lifecycle-requests')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.SPONSOR)
+  submitLifecycleRequest(
+    @Param('id') id: string,
+    @Body() dto: CreateLifecycleRequestDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.projects.submitLifecycleRequest(id, dto, user);
+  }
+
+  @Post(':id/lifecycle-requests/:requestId/resolve')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  resolveLifecycleRequest(
+    @Param('id') id: string,
+    @Param('requestId') requestId: string,
+    @Body() dto: ResolveLifecycleRequestDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.projects.resolveLifecycleRequest(id, requestId, dto, user);
   }
 
   // Admin updates lifecycle / release state directly (escape hatch).

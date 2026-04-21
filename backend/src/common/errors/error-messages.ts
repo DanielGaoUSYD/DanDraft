@@ -29,6 +29,15 @@ export const PROJECT_ERRORS = {
   NOT_DELETED: 'Project is not currently deleted',
   EXPORT_FORMAT_NOT_SUPPORTED: (format: string): string =>
     `Export format not supported: ${format}`,
+  SPONSOR_OWNER_REQUIRED: 'Only the assigned sponsor may perform this action',
+  LIFECYCLE_REQUEST_WRONG_STATE: (current: string): string =>
+    `Cannot submit lifecycle request in status ${current}`,
+  LIFECYCLE_REQUEST_ALREADY_PENDING:
+    'A lifecycle request is already pending for this project',
+  LIFECYCLE_REQUEST_NOT_FOUND: 'Lifecycle request not found',
+  LIFECYCLE_REQUEST_NOT_PENDING: 'Lifecycle request is not pending',
+  SUBMIT_REQUIRES_DRAFT: (current: string): string =>
+    `Only draft proposals can be submitted for review (current: ${current})`,
 } as const;
 
 export const USER_ERRORS = {

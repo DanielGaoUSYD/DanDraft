@@ -44,10 +44,8 @@ export const VOTE_RANKS = [1, 2, 3] as const;
 export type VoteRank = (typeof VOTE_RANKS)[number];
 
 // Lifecycle statuses in which a project is eligible to receive student votes.
+// Only formally released proposals accept preference votes.
 export const VOTABLE_LIFECYCLE_STATUSES: ProjectLifecycleStatus[] = [
-  ProjectLifecycleStatus.SUBMITTED,
-  ProjectLifecycleStatus.UNDER_REVIEW,
-  ProjectLifecycleStatus.APPROVED,
   ProjectLifecycleStatus.RELEASED,
 ];
 
@@ -69,21 +67,30 @@ export const LIFECYCLE_TRANSITIONS: Record<
   [ProjectLifecycleStatus.SUBMITTED]: [
     ProjectLifecycleStatus.UNDER_REVIEW,
     ProjectLifecycleStatus.REJECTED,
+    // Sponsor may leave the queue instantly; admin PATCH may also use these edges.
+    ProjectLifecycleStatus.DRAFT,
+    ProjectLifecycleStatus.CLOSED,
   ],
   [ProjectLifecycleStatus.UNDER_REVIEW]: [
     ProjectLifecycleStatus.APPROVED,
     ProjectLifecycleStatus.REJECTED,
+    ProjectLifecycleStatus.CLOSED,
   ],
-  [ProjectLifecycleStatus.APPROVED]: [ProjectLifecycleStatus.RELEASED],
-  [ProjectLifecycleStatus.REJECTED]: [],
+  [ProjectLifecycleStatus.APPROVED]: [
+    ProjectLifecycleStatus.RELEASED,
+    ProjectLifecycleStatus.CLOSED,
+  ],
+  [ProjectLifecycleStatus.REJECTED]: [
+    ProjectLifecycleStatus.DRAFT,
+    ProjectLifecycleStatus.CLOSED,
+  ],
   [ProjectLifecycleStatus.RELEASED]: [],
+  [ProjectLifecycleStatus.CLOSED]: [ProjectLifecycleStatus.DRAFT],
 };
 
 // Lifecycle statuses in which the owning sponsor is allowed to edit a project.
 export const SPONSOR_EDITABLE_STATUSES: ProjectLifecycleStatus[] = [
   ProjectLifecycleStatus.DRAFT,
-  ProjectLifecycleStatus.SUBMITTED,
-  ProjectLifecycleStatus.UNDER_REVIEW,
 ];
 
 // CSV export columns: stable order shared between header and row builder.

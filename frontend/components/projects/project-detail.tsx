@@ -17,11 +17,13 @@ import {
   Pencil,
   RefreshCw,
   RotateCcw,
+  Send,
   Star,
   Trash2,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
 import {
   Card,
   CardContent,
@@ -29,14 +31,22 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { ApiError } from "@/lib/api/client"
-import { useStoredUserId } from "@/lib/hooks/use-stored-session"
 import {
-  LIFECYCLE_STATUSES,
+  useStoredEmail,
+  useStoredUserId,
+} from "@/lib/hooks/use-stored-session"
+import {
+  LIFECYCLE_ALLOWED_TRANSITIONS,
   RELEASE_STATES,
   castVote,
+  confirmSponsor,
   deleteProject,
   getProject,
+  resolveLifecycleRequest,
   restoreProject,
+  sponsorWithdrawToDraft,
+  submitLifecycleRequest,
+  submitProjectForReview,
   updateLifecycleStatus,
   updateProject,
   type LifecycleStatus,
@@ -56,15 +66,15 @@ type Props = {
   backHref: string
 }
 
+/** Human-readable option text for admin lifecycle transition selects. */
+function formatLifecycleStepLabel(status: LifecycleStatus): string {
+  return status.replace(/_/g, " ")
+}
+
 // Mirrors backend SPONSOR_EDITABLE_STATUSES (projects.constants.ts).
-// The backend is authoritative: sponsors may edit their own projects while
-// in draft / submitted / under_review. Other states (pending_* / approved /
-// rejected / released) are locked by the server-side state machine.
-const SPONSOR_EDITABLE_STATES: readonly LifecycleStatus[] = [
-  "draft",
-  "submitted",
-  "under_review",
-]
+// Sponsors edit only in `draft`; other transitions use confirm / withdraw /
+// admin-approved requests.
+const SPONSOR_EDITABLE_STATES: readonly LifecycleStatus[] = ["draft"]
 
 const STATUS_STYLES: Record<LifecycleStatus, string> = {
   draft: "bg-slate-100 text-slate-800",
@@ -75,6 +85,7 @@ const STATUS_STYLES: Record<LifecycleStatus, string> = {
   approved: "bg-green-100 text-green-800",
   rejected: "bg-red-100 text-red-800",
   released: "bg-emerald-100 text-emerald-800",
+  closed: "bg-zinc-200 text-zinc-800",
 }
 
 export function ProjectDetail({ projectId, viewerRole, backHref }: Props) {
@@ -88,9 +99,12 @@ export function ProjectDetail({ projectId, viewerRole, backHref }: Props) {
   // Signed-in user id, used to decide ownership. SSR-safe hook: null on
   // server / first client render, real value after hydration.
   const userId = useStoredUserId()
+  const userEmail = useStoredEmail()
   // Bumped by the Refresh button and by mutations (restore) to force a
   // re-fetch without routing through a memoized callback.
   const [reloadNonce, setReloadNonce] = useState(0)
+  // Shown when an admin moves a project to `rejected` (optional rationale).
+  const [rejectionDraft, setRejectionDraft] = useState("")
 
   useEffect(() => {
     let cancelled = false
@@ -135,11 +149,24 @@ export function ProjectDetail({ projectId, viewerRole, backHref }: Props) {
     return null
   }, [project])
 
-  // Whether the current user is this project's sponsor.
+  // Guest submissions may not have `sponsor` set yet; ownership matches guest email.
+  const isGuestHandoffOwner = useMemo(() => {
+    if (!project || viewerRole !== "sponsor" || !userEmail) return false
+    const ge = project.guestContact?.email?.trim().toLowerCase()
+    if (!ge || userEmail.trim().toLowerCase() !== ge) return false
+    return (
+      project.lifecycleStatus === "pending_guest_review" ||
+      project.lifecycleStatus === "pending_sponsor_confirmation" ||
+      project.lifecycleStatus === "rejected"
+    )
+  }, [project, viewerRole, userEmail])
+
+  // Whether the current user is this project's sponsor (bound id or guest email).
   const isOwner = useMemo(() => {
-    if (!project || !userId) return false
-    return viewerRole === "sponsor" && sponsorId === userId
-  }, [project, userId, viewerRole, sponsorId])
+    if (!project || viewerRole !== "sponsor") return false
+    if (userId && sponsorId === userId) return true
+    return isGuestHandoffOwner
+  }, [project, userId, viewerRole, sponsorId, isGuestHandoffOwner])
 
   const canEdit = useMemo(() => {
     if (!project) return false
@@ -151,6 +178,19 @@ export function ProjectDetail({ projectId, viewerRole, backHref }: Props) {
 
   const canChangeLifecycle = viewerRole === "admin"
   const canVote = viewerRole === "student"
+
+  const canSubmitDraftForReview = useMemo(() => {
+    if (!project || project.deletedAt) return false
+    if (project.lifecycleStatus !== "draft") return false
+    if (viewerRole === "admin") return true
+    return viewerRole === "sponsor" && isOwner
+  }, [project, viewerRole, isOwner])
+
+  const hasPendingLifecycleRequest = useMemo(
+    () =>
+      project?.lifecycleRequests?.some((r) => r.status === "pending") ?? false,
+    [project?.lifecycleRequests],
+  )
 
   async function handleSaveEdit(
     payload: ProjectUpdateInput,
@@ -169,10 +209,20 @@ export function ProjectDetail({ projectId, viewerRole, backHref }: Props) {
     setBusy(field)
     setFlash(null)
     try {
-      const updated = await updateLifecycleStatus(projectId, {
-        [field]: next,
-      } as never)
+      const payload =
+        field === "lifecycleStatus" && next === "rejected"
+          ? {
+              lifecycleStatus: next,
+              rejectionComment: rejectionDraft.trim() || undefined,
+            }
+          : field === "lifecycleStatus"
+            ? { lifecycleStatus: next as LifecycleStatus }
+            : { releaseState: next as ReleaseState }
+      const updated = await updateLifecycleStatus(projectId, payload)
       setProject(updated)
+      if (field === "lifecycleStatus" && next === "rejected") {
+        setRejectionDraft("")
+      }
       setFlash(`Updated ${field} to ${next}.`)
     } catch (err) {
       setFlash(
@@ -230,6 +280,134 @@ export function ProjectDetail({ projectId, viewerRole, backHref }: Props) {
           : err instanceof Error
             ? err.message
             : "Restore failed",
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function handleSponsorConfirmSubmit() {
+    if (!project) return
+    setBusy("sponsor-confirm")
+    setFlash(null)
+    try {
+      const updated = await confirmSponsor(projectId)
+      setProject(updated)
+      setFlash(`Confirmed #${updated.projectNo}; moved to submitted.`)
+    } catch (err) {
+      setFlash(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Confirm failed",
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function handleSponsorWithdrawConfirmation() {
+    if (!project) return
+    setBusy("sponsor-withdraw")
+    setFlash(null)
+    try {
+      const updated = await sponsorWithdrawToDraft(projectId)
+      setProject(updated)
+      setFlash(`Withdrew #${updated.projectNo} to draft.`)
+    } catch (err) {
+      setFlash(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Withdraw failed",
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function handleSubmitDraftForReview() {
+    if (!project) return
+    setBusy("submit-review")
+    setFlash(null)
+    try {
+      const updated = await submitProjectForReview(projectId)
+      setProject(updated)
+      setFlash(
+        `Submitted #${updated.projectNo} for admin review (status: submitted).`,
+      )
+    } catch (err) {
+      setFlash(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Submit failed",
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function handleSubmitLifecycleRequest(
+    kind: "withdraw_to_draft" | "close",
+  ) {
+    if (!project) return
+    setBusy(`lr-${kind}`)
+    setFlash(null)
+    try {
+      const prevStatus = project.lifecycleStatus
+      const updated = await submitLifecycleRequest(projectId, { kind })
+      setProject(updated)
+      // Backend applies immediately in `submitted` or `rejected`; queue path in under_review / approved.
+      if (
+        (prevStatus === "submitted" || prevStatus === "rejected") &&
+        (updated.lifecycleStatus === "draft" ||
+          updated.lifecycleStatus === "closed")
+      ) {
+        setFlash(
+          updated.lifecycleStatus === "draft"
+            ? "Moved back to draft — you can edit and submit again."
+            : "Project closed.",
+        )
+      } else {
+        setFlash("Lifecycle request submitted for admin review.")
+      }
+    } catch (err) {
+      setFlash(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Request failed",
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function handleResolveLifecycleRequest(
+    requestId: string,
+    approved: boolean,
+  ) {
+    if (!project) return
+    setBusy(`resolve-${requestId}`)
+    setFlash(null)
+    try {
+      const updated = await resolveLifecycleRequest(projectId, requestId, {
+        approved,
+      })
+      setProject(updated)
+      setFlash(approved ? "Request approved." : "Request rejected.")
+    } catch (err) {
+      setFlash(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Resolve failed",
       )
     } finally {
       setBusy(null)
@@ -298,6 +476,9 @@ export function ProjectDetail({ projectId, viewerRole, backHref }: Props) {
           mode="edit"
           initialValues={project}
           canAssignSponsor={viewerRole === "admin"}
+          canEditReleaseTracking={
+            viewerRole === "admin" || viewerRole === "instructor"
+          }
           canWriteInstructorNotes={
             viewerRole === "admin" || viewerRole === "instructor"
           }
@@ -345,6 +526,21 @@ export function ProjectDetail({ projectId, viewerRole, backHref }: Props) {
           {canEdit && !project.deletedAt ? (
             <Button size="sm" onClick={() => setEditing(true)}>
               <Pencil className="mr-2 h-4 w-4" /> Edit
+            </Button>
+          ) : null}
+          {canSubmitDraftForReview ? (
+            <Button
+              size="sm"
+              variant="default"
+              onClick={() => void handleSubmitDraftForReview()}
+              disabled={busy === "submit-review"}
+            >
+              {busy === "submit-review" ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="mr-2 h-4 w-4" />
+              )}
+              Submit for review
             </Button>
           ) : null}
           {viewerRole === "admin" && project.deletedAt ? (
@@ -400,42 +596,114 @@ export function ProjectDetail({ projectId, viewerRole, backHref }: Props) {
         </div>
       ) : null}
 
-      {/* Admin-only: lifecycle / release-state controls */}
+      {/* Admin: only legal lifecycle targets; release is a separate two-value control. */}
       {canChangeLifecycle ? (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Workflow controls</CardTitle>
+            <CardTitle className="text-base">Admin workflow</CardTitle>
+            <p className="text-xs font-normal text-muted-foreground">
+              Pick the next lifecycle step from the allowed list. Release
+              (Draft/Final) is independent and can be changed anytime.
+            </p>
           </CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-2">
+            {project.lifecycleRequests?.filter((r) => r.status === "pending")
+              .length ? (
+              <div className="md:col-span-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm">
+                <p className="mb-2 font-medium text-amber-900">
+                  Pending sponsor requests
+                </p>
+                <ul className="space-y-2">
+                  {project.lifecycleRequests
+                    ?.filter((r) => r.status === "pending")
+                    .map((r) => (
+                      <li
+                        key={r._id}
+                        className="flex flex-wrap items-center gap-2"
+                      >
+                        <span className="text-amber-800">
+                          {r.kind}
+                          {r.sponsorNote ? ` — ${r.sponsorNote}` : ""}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={busy === `resolve-${r._id}`}
+                          onClick={() =>
+                            void handleResolveLifecycleRequest(r._id, true)
+                          }
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy === `resolve-${r._id}`}
+                          onClick={() =>
+                            void handleResolveLifecycleRequest(r._id, false)
+                          }
+                        >
+                          Reject
+                        </Button>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            ) : null}
+            {LIFECYCLE_ALLOWED_TRANSITIONS[
+              project.lifecycleStatus
+            ].includes("rejected") ? (
+              <div className="md:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                  Rejection note (optional; stored when you move to rejected)
+                </label>
+                <Textarea
+                  value={rejectionDraft}
+                  onChange={(e) => setRejectionDraft(e.target.value)}
+                  rows={3}
+                  className="text-sm"
+                  placeholder="Visible to the sponsor and admins only."
+                />
+              </div>
+            ) : null}
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                Lifecycle status
+                Lifecycle — move to
               </label>
-              <select
-                value={project.lifecycleStatus}
-                disabled={busy === "lifecycleStatus"}
-                onChange={(e) =>
-                  void handleLifecycle(
-                    e.target.value as LifecycleStatus,
-                    "lifecycleStatus",
-                  )
-                }
-                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-              >
-                {LIFECYCLE_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
+              {LIFECYCLE_ALLOWED_TRANSITIONS[project.lifecycleStatus].length >
+              0 ? (
+                <select
+                  key={`admin-lc-${project.lifecycleStatus}-${project.updatedAt}`}
+                  defaultValue=""
+                  disabled={busy === "lifecycleStatus"}
+                  onChange={(e) => {
+                    const v = e.target.value as LifecycleStatus
+                    if (!v) return
+                    void handleLifecycle(v, "lifecycleStatus")
+                  }}
+                  className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                >
+                  <option value="" disabled>
+                    Select next step…
                   </option>
-                ))}
-              </select>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Backend enforces the legal transition graph; illegal jumps
-                return 400.
-              </p>
+                  {LIFECYCLE_ALLOWED_TRANSITIONS[project.lifecycleStatus].map(
+                    (s) => (
+                      <option key={s} value={s}>
+                        {formatLifecycleStepLabel(s)}
+                      </option>
+                    ),
+                  )}
+                </select>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No lifecycle transitions from this state (e.g. released is
+                  terminal here).
+                </p>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                Release state
+                Release document state
               </label>
               <select
                 value={project.releaseState}
@@ -454,12 +722,114 @@ export function ProjectDetail({ projectId, viewerRole, backHref }: Props) {
                   </option>
                 ))}
               </select>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Draft vs Final for the proposal document.
+              </p>
             </div>
           </CardContent>
         </Card>
       ) : null}
 
-      {/* Student-only: vote */}
+      {/* Sponsor: guest-confirmation queue */}
+      {viewerRole === "sponsor" &&
+      isOwner &&
+      project.lifecycleStatus === "pending_sponsor_confirmation" ? (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Confirm your proposal</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              onClick={() => void handleSponsorConfirmSubmit()}
+              disabled={busy === "sponsor-confirm"}
+            >
+              {busy === "sponsor-confirm" ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : null}
+              Confirm &amp; submit
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void handleSponsorWithdrawConfirmation()}
+              disabled={busy === "sponsor-withdraw"}
+            >
+              Withdraw to draft
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {/* Sponsor: after rejection or in queue — instant; in review/approved — admin must approve */}
+      {viewerRole === "sponsor" &&
+      isOwner &&
+      (project.lifecycleStatus === "submitted" ||
+        project.lifecycleStatus === "rejected" ||
+        project.lifecycleStatus === "under_review" ||
+        project.lifecycleStatus === "approved") ? (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Change of mind</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {project.lifecycleStatus === "submitted" ? (
+              <p className="text-xs text-muted-foreground">
+                While your proposal is only in the submission queue (not yet
+                under admin review), you may withdraw to draft to edit and
+                re-submit, or close the project — no admin approval needed.
+              </p>
+            ) : project.lifecycleStatus === "rejected" ? (
+              <p className="text-xs text-muted-foreground">
+                This proposal was not accepted. You can return to draft to revise
+                and submit again, or close the project — no admin approval
+                needed.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Request to withdraw into draft or to close the project. An admin
+                must approve; you cannot open a second request while one is
+                pending.
+              </p>
+            )}
+            {hasPendingLifecycleRequest ? (
+              <p className="text-xs font-medium text-amber-800">
+                You already have a pending request — wait for an admin to
+                approve or reject it.
+              </p>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={
+                  hasPendingLifecycleRequest || busy === "lr-withdraw_to_draft"
+                }
+                onClick={() => void handleSubmitLifecycleRequest("withdraw_to_draft")}
+              >
+                {project.lifecycleStatus === "rejected"
+                  ? "Return to draft"
+                  : project.lifecycleStatus === "submitted"
+                    ? "Withdraw to draft"
+                    : "Request withdraw to draft"}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={hasPendingLifecycleRequest || busy === "lr-close"}
+                onClick={() => void handleSubmitLifecycleRequest("close")}
+              >
+                {project.lifecycleStatus === "submitted" ||
+                project.lifecycleStatus === "rejected"
+                  ? "Close project"
+                  : "Request close"}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {/* Student-only: vote (only `released` projects are visible here). */}
       {canVote ? (
         <Card>
           <CardHeader className="pb-2">
@@ -478,7 +848,10 @@ export function ProjectDetail({ projectId, viewerRole, backHref }: Props) {
                   size="sm"
                   variant="outline"
                   onClick={() => void handleVote(r)}
-                  disabled={busy === `vote-${r}`}
+                  disabled={
+                    busy === `vote-${r}` ||
+                    project.lifecycleStatus !== "released"
+                  }
                 >
                   {busy === `vote-${r}` ? (
                     <Loader2 className="mr-1 h-3 w-3 animate-spin" />
@@ -568,6 +941,15 @@ export function ProjectDetail({ projectId, viewerRole, backHref }: Props) {
           <FieldCard
             title="Instructor notes"
             text={project.instructorNotes ?? "—"}
+          />
+        ) : null}
+
+        {(viewerRole === "admin" ||
+          (viewerRole === "sponsor" && isOwner)) &&
+        project.rejectionComment ? (
+          <FieldCard
+            title="Rejection comment"
+            text={project.rejectionComment}
           />
         ) : null}
       </div>

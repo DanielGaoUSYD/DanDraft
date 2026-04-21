@@ -105,6 +105,16 @@ export class ListProjectsDto {
   @IsBooleanString()
   includeDeleted?: string;
 
+  // Admin or sponsor (own listings): include `closed` rows; default excludes them.
+  @IsOptional()
+  @IsBooleanString()
+  includeClosed?: string;
+
+  // Admin-only: union of operational queues (inbox-style filter).
+  @IsOptional()
+  @IsBooleanString()
+  needsAction?: string;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()

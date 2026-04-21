@@ -170,6 +170,8 @@ export type ProjectFormProps = {
   // Only admins may assign a sponsor. The backend strips this on role mismatch,
   // but hiding it client-side avoids a confusing UX.
   canAssignSponsor?: boolean
+  // Release wave / tranches / release state / health / informed / taken — admin ops.
+  canEditReleaseTracking?: boolean
   onSubmit: (
     payload: ProjectFormInput | ProjectUpdateInput,
   ) => Promise<unknown>
@@ -182,6 +184,7 @@ export function ProjectForm({
   submitLabel,
   canWriteInstructorNotes = false,
   canAssignSponsor = false,
+  canEditReleaseTracking = false,
   onSubmit,
   onCancel,
 }: ProjectFormProps) {
@@ -426,60 +429,62 @@ export function ProjectForm({
         </Labeled>
       </Section>
 
-      {/* Section 6: Release / status (optional) */}
-      <Section
-        title="Release tracking"
-        description="Optional; usually set by admins."
-      >
-        <Grid2>
-          <Labeled label="Release wave">
-            <Input
-              value={state.releaseWave}
-              onChange={(e) => upd("releaseWave", e.target.value)}
-            />
-          </Labeled>
-          <Labeled label="Tranches">
-            <Input
-              value={state.tranches}
-              onChange={(e) => upd("tranches", e.target.value)}
-            />
-          </Labeled>
-          <Labeled label="Release state">
-            <NativeSelect
-              value={state.releaseState}
-              onChange={(v) => upd("releaseState", v as ReleaseState | "")}
-              options={[
-                { value: "", label: "— unset —" },
-                ...RELEASE_STATES.map((x) => ({ value: x, label: x })),
-              ]}
-            />
-          </Labeled>
-          <Labeled label="Health status">
-            <NativeSelect
-              value={state.status}
-              onChange={(v) => upd("status", v as StatusLight | "")}
-              options={[
-                { value: "", label: "— unset —" },
-                ...STATUS_LIGHTS.map((x) => ({ value: x, label: x })),
-              ]}
-            />
-          </Labeled>
-          <Labeled label="Informed sponsor">
-            <Toggle
-              checked={state.informedSponsor}
-              onChange={(v) => upd("informedSponsor", v)}
-              label="Sponsor has been informed"
-            />
-          </Labeled>
-          <Labeled label="Taken">
-            <Toggle
-              checked={state.taken}
-              onChange={(v) => upd("taken", v)}
-              label="Project already picked up by a team"
-            />
-          </Labeled>
-        </Grid2>
-      </Section>
+      {/* Section 6: Release / status — admins only (backend strips for sponsors). */}
+      {canEditReleaseTracking ? (
+        <Section
+          title="Release tracking"
+          description="Optional; usually set by admins."
+        >
+          <Grid2>
+            <Labeled label="Release wave">
+              <Input
+                value={state.releaseWave}
+                onChange={(e) => upd("releaseWave", e.target.value)}
+              />
+            </Labeled>
+            <Labeled label="Tranches">
+              <Input
+                value={state.tranches}
+                onChange={(e) => upd("tranches", e.target.value)}
+              />
+            </Labeled>
+            <Labeled label="Release state">
+              <NativeSelect
+                value={state.releaseState}
+                onChange={(v) => upd("releaseState", v as ReleaseState | "")}
+                options={[
+                  { value: "", label: "— unset —" },
+                  ...RELEASE_STATES.map((x) => ({ value: x, label: x })),
+                ]}
+              />
+            </Labeled>
+            <Labeled label="Health status">
+              <NativeSelect
+                value={state.status}
+                onChange={(v) => upd("status", v as StatusLight | "")}
+                options={[
+                  { value: "", label: "— unset —" },
+                  ...STATUS_LIGHTS.map((x) => ({ value: x, label: x })),
+                ]}
+              />
+            </Labeled>
+            <Labeled label="Informed sponsor">
+              <Toggle
+                checked={state.informedSponsor}
+                onChange={(v) => upd("informedSponsor", v)}
+                label="Sponsor has been informed"
+              />
+            </Labeled>
+            <Labeled label="Taken">
+              <Toggle
+                checked={state.taken}
+                onChange={(v) => upd("taken", v)}
+                label="Project already picked up by a team"
+              />
+            </Labeled>
+          </Grid2>
+        </Section>
+      ) : null}
 
       {/* Admin-only: assignment + instructor notes */}
       {canAssignSponsor ? (

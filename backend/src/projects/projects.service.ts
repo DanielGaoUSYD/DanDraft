@@ -13,16 +13,19 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
+import { actorHasRole, isReleasedOnlyCatalogViewer } from '../common/auth/actor-roles';
 import { AuthUser } from '../common/auth/auth.types';
 import { EmailService } from '../common/email/email.service';
 import { PROJECT_ERRORS, VOTE_ERRORS } from '../common/errors/error-messages';
 import { UserRole } from '../roles/user-role.enum';
 import { UsersService } from '../users/users.service';
 import { CastVoteDto } from './dto/cast-vote.dto';
+import { CreateLifecycleRequestDto } from './dto/create-lifecycle-request.dto';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { ExportProjectsDto } from './dto/export-projects.dto';
 import { GuestSubmitProjectDto } from './dto/guest-submit-project.dto';
 import { ListProjectsDto } from './dto/list-projects.dto';
+import { ResolveLifecycleRequestDto } from './dto/resolve-lifecycle-request.dto';
 import { SponsorConfirmDto } from './dto/sponsor-confirm.dto';
 import { UpdateLifecycleStatusDto } from './dto/update-status.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
@@ -46,6 +49,8 @@ import {
   Criticality,
   DegreeType,
   Frequency,
+  LifecycleRequestKind,
+  LifecycleRequestStatus,
   Project,
   ProjectDocument,
   ProjectLifecycleStatus,
@@ -165,9 +170,10 @@ export class ProjectsService implements OnModuleInit {
     if (!doc) throw new NotFoundException(PROJECT_ERRORS.NOT_FOUND);
     // Soft-deleted projects: admins can still read (used by the restore flow);
     // all other roles see a 404.
-    if (doc.deletedAt && viewer?.role !== UserRole.ADMIN) {
+    if (doc.deletedAt && !actorHasRole(viewer, UserRole.ADMIN)) {
       throw new NotFoundException(PROJECT_ERRORS.NOT_FOUND);
     }
+    this.assertPublicDetailVisibility(doc, viewer);
     return this.maskFieldsForViewer(doc, viewer);
   }
 
@@ -183,8 +189,8 @@ export class ProjectsService implements OnModuleInit {
 
     if (
       dto.instructorNotes !== undefined &&
-      actor.role !== UserRole.INSTRUCTOR &&
-      actor.role !== UserRole.ADMIN
+      !actorHasRole(actor, UserRole.INSTRUCTOR) &&
+      !actorHasRole(actor, UserRole.ADMIN)
     ) {
       throw new ForbiddenException(PROJECT_ERRORS.INSTRUCTOR_NOTES_RESTRICTED);
     }
@@ -192,7 +198,8 @@ export class ProjectsService implements OnModuleInit {
     Object.assign(project, sanitized);
     if (
       dto.instructorNotes !== undefined &&
-      (actor.role === UserRole.INSTRUCTOR || actor.role === UserRole.ADMIN)
+      (actorHasRole(actor, UserRole.INSTRUCTOR) ||
+        actorHasRole(actor, UserRole.ADMIN))
     ) {
       project.instructorNotes = dto.instructorNotes;
     }
@@ -220,8 +227,15 @@ export class ProjectsService implements OnModuleInit {
     // When the guest left a contact email we idempotently provision a sponsor
     // account and pre-bind the project to it, so they can log in with the
     // emailed temporary password and immediately see the submission under
-    // "My proposals". Provisioning failures (e.g. the email is already bound
-    // to a non-sponsor role) are logged but never block the approval.
+    // "My proposals".
+    //
+    // IMPORTANT: Provisioning failures (e.g. email already tied to a non-sponsor
+    // role) are logged but **do not** roll back the lifecycle transition. The
+    // document can therefore sit in `pending_sponsor_confirmation` with
+    // `sponsor: null` until an admin calls sponsor-confirm with `sponsorId` or
+    // the guest-email sponsor confirms (see confirmSponsor self-bind). List and
+    // detail queries must recognise `guestContact.email` during this handoff,
+    // not only `project.sponsor`.
     let sponsorProvisioning: {
       email: string;
       temporaryPassword?: string;
@@ -276,7 +290,6 @@ export class ProjectsService implements OnModuleInit {
   }
 
   async confirmSponsor(id: string, dto: SponsorConfirmDto, actor: AuthUser) {
-    this.assertAdmin(actor);
     const project = await this.loadOrThrow(id);
     if (
       project.lifecycleStatus !==
@@ -287,21 +300,221 @@ export class ProjectsService implements OnModuleInit {
       );
     }
 
-    // Three legal paths:
-    //  1) Body provides sponsorId -> overwrite (admin is re-binding the sponsor).
-    //  2) Body omits sponsorId but the project already has a sponsor
-    //     pre-bound by approveGuestSubmission.
-    //  3) Neither of the above -> 400.
-    if (dto?.sponsorId) {
-      project.sponsor = new Types.ObjectId(dto.sponsorId);
-    } else if (!project.sponsor) {
-      throw new BadRequestException(
-        'No sponsor bound to this project; provide sponsorId in request body',
-      );
+    if (actorHasRole(actor, UserRole.ADMIN)) {
+      // Three legal paths for admins:
+      //  1) Body provides sponsorId -> overwrite (admin is re-binding).
+      //  2) Body omits sponsorId but the project already has a sponsor
+      //     pre-bound by approveGuestSubmission.
+      //  3) Neither of the above -> 400.
+      if (dto?.sponsorId) {
+        project.sponsor = new Types.ObjectId(dto.sponsorId);
+      } else if (!project.sponsor) {
+        throw new BadRequestException(
+          'No sponsor bound to this project; provide sponsorId in request body',
+        );
+      }
+    } else if (actorHasRole(actor, UserRole.SPONSOR)) {
+      if (dto?.sponsorId) {
+        throw new BadRequestException(
+          'Sponsors cannot reassign sponsorId via this endpoint',
+        );
+      }
+      const sid = project.sponsor?.toString();
+      if (sid === actor.id) {
+        // already bound to this sponsor
+      } else if (
+        !sid &&
+        this.guestContactEmailMatchesActor(project, actor)
+      ) {
+        // Admin approval did not persist sponsor (e.g. provisioning edge case);
+        // bind on first successful confirm.
+        project.sponsor = new Types.ObjectId(actor.id);
+      } else {
+        throw new ForbiddenException(PROJECT_ERRORS.SPONSOR_OWNER_REQUIRED);
+      }
+    } else {
+      throw new ForbiddenException(PROJECT_ERRORS.EDIT_NOT_ALLOWED);
     }
 
     project.lifecycleStatus = ProjectLifecycleStatus.SUBMITTED;
     project.guestContact = null;
+    await project.save();
+    return project.toObject();
+  }
+
+  /**
+   * Sponsor backs out of pending_sponsor_confirmation into an editable draft
+   * (no admin approval required).
+   */
+  async sponsorWithdrawToDraftFromConfirmation(id: string, actor: AuthUser) {
+    if (!actorHasRole(actor, UserRole.SPONSOR)) {
+      throw new ForbiddenException(PROJECT_ERRORS.EDIT_NOT_ALLOWED);
+    }
+    const project = await this.loadOrThrow(id);
+    if (
+      project.lifecycleStatus !==
+      ProjectLifecycleStatus.PENDING_SPONSOR_CONFIRMATION
+    ) {
+      throw new BadRequestException(
+        PROJECT_ERRORS.SPONSOR_CONFIRMATION_REQUIRED(project.lifecycleStatus),
+      );
+    }
+    const sid = project.sponsor?.toString();
+    if (sid === actor.id) {
+      // ok
+    } else if (
+      !sid &&
+      this.guestContactEmailMatchesActor(project, actor)
+    ) {
+      // Same handoff as confirm: sponsor field may still be empty.
+    } else {
+      throw new ForbiddenException(PROJECT_ERRORS.SPONSOR_OWNER_REQUIRED);
+    }
+    project.lifecycleStatus = ProjectLifecycleStatus.DRAFT;
+    project.guestContact = null;
+    if (!project.sponsor) {
+      project.sponsor = new Types.ObjectId(actor.id);
+    }
+    await project.save();
+    return project.toObject();
+  }
+
+  /**
+   * Move a draft owned by the sponsor (or any draft when caller is admin) to
+   * `submitted` so admin review can resume — e.g. after withdraw-to-draft.
+   */
+  async submitDraftForReview(id: string, actor: AuthUser) {
+    const project = await this.loadOrThrow(id);
+    if (project.lifecycleStatus !== ProjectLifecycleStatus.DRAFT) {
+      throw new BadRequestException(
+        PROJECT_ERRORS.SUBMIT_REQUIRES_DRAFT(project.lifecycleStatus),
+      );
+    }
+    if (actorHasRole(actor, UserRole.ADMIN)) {
+      // Admin may push any draft forward for support / data fixes.
+    } else if (actorHasRole(actor, UserRole.SPONSOR)) {
+      const sid = project.sponsor?.toString();
+      if (!sid || sid !== actor.id) {
+        throw new ForbiddenException(PROJECT_ERRORS.SPONSOR_OWNER_REQUIRED);
+      }
+    } else {
+      throw new ForbiddenException(PROJECT_ERRORS.EDIT_NOT_ALLOWED);
+    }
+    this.assertLifecycleTransition(
+      project.lifecycleStatus,
+      ProjectLifecycleStatus.SUBMITTED,
+    );
+    project.lifecycleStatus = ProjectLifecycleStatus.SUBMITTED;
+    await project.save();
+    return project.toObject();
+  }
+
+  /**
+   * Sponsor withdraw-to-draft or close:
+   * - In `submitted` (queue only) or `rejected`: applied immediately — no admin approval.
+   * - In `under_review` or `approved`: creates a pending request for admin resolution.
+   */
+  async submitLifecycleRequest(
+    id: string,
+    dto: CreateLifecycleRequestDto,
+    actor: AuthUser,
+  ) {
+    if (!actorHasRole(actor, UserRole.SPONSOR)) {
+      throw new ForbiddenException(PROJECT_ERRORS.EDIT_NOT_ALLOWED);
+    }
+    const project = await this.loadOrThrow(id);
+    const sid = project.sponsor?.toString();
+    const sponsorOwns =
+      (!!sid && sid === actor.id) ||
+      (!sid && this.guestContactEmailMatchesActor(project, actor));
+    if (!sponsorOwns) {
+      throw new ForbiddenException(PROJECT_ERRORS.SPONSOR_OWNER_REQUIRED);
+    }
+    const st = project.lifecycleStatus;
+    if (
+      st !== ProjectLifecycleStatus.SUBMITTED &&
+      st !== ProjectLifecycleStatus.UNDER_REVIEW &&
+      st !== ProjectLifecycleStatus.APPROVED &&
+      st !== ProjectLifecycleStatus.REJECTED
+    ) {
+      throw new BadRequestException(
+        PROJECT_ERRORS.LIFECYCLE_REQUEST_WRONG_STATE(project.lifecycleStatus),
+      );
+    }
+    const hasPending = project.lifecycleRequests?.some(
+      (r) => r.status === LifecycleRequestStatus.PENDING,
+    );
+    if (hasPending) {
+      throw new BadRequestException(
+        PROJECT_ERRORS.LIFECYCLE_REQUEST_ALREADY_PENDING,
+      );
+    }
+
+    // Instant sponsor actions: submission queue, or after admin rejection (revise or abandon).
+    if (
+      st === ProjectLifecycleStatus.SUBMITTED ||
+      st === ProjectLifecycleStatus.REJECTED
+    ) {
+      if (dto.kind === LifecycleRequestKind.WITHDRAW_TO_DRAFT) {
+        project.lifecycleStatus = ProjectLifecycleStatus.DRAFT;
+      } else {
+        // CLOSE — DTO enum is limited to withdraw_to_draft | close.
+        project.lifecycleStatus = ProjectLifecycleStatus.CLOSED;
+      }
+      if (st === ProjectLifecycleStatus.REJECTED) {
+        project.rejectionComment = undefined;
+      }
+      if (!project.sponsor) {
+        project.sponsor = new Types.ObjectId(actor.id);
+      }
+      project.guestContact = null;
+      await project.save();
+      return project.toObject();
+    }
+
+    project.lifecycleRequests.push({
+      kind: dto.kind,
+      requestedBy: new Types.ObjectId(actor.id),
+      requestedAt: new Date(),
+      sponsorNote: dto.sponsorNote,
+      status: LifecycleRequestStatus.PENDING,
+    });
+    await project.save();
+    return project.toObject();
+  }
+
+  /** Admin approves or rejects a sponsor lifecycle request. */
+  async resolveLifecycleRequest(
+    id: string,
+    requestId: string,
+    dto: ResolveLifecycleRequestDto,
+    actor: AuthUser,
+  ) {
+    this.assertAdmin(actor);
+    if (!Types.ObjectId.isValid(requestId)) {
+      throw new BadRequestException(PROJECT_ERRORS.INVALID_ID);
+    }
+    const project = await this.loadOrThrow(id);
+    const rid = new Types.ObjectId(requestId);
+    const entry = project.lifecycleRequests.find((r) => r._id?.equals(rid));
+    if (!entry) {
+      throw new NotFoundException(PROJECT_ERRORS.LIFECYCLE_REQUEST_NOT_FOUND);
+    }
+    if (entry.status !== LifecycleRequestStatus.PENDING) {
+      throw new BadRequestException(PROJECT_ERRORS.LIFECYCLE_REQUEST_NOT_PENDING);
+    }
+    entry.status = dto.approved
+      ? LifecycleRequestStatus.APPROVED
+      : LifecycleRequestStatus.REJECTED;
+    entry.resolvedAt = new Date();
+    entry.adminNote = dto.adminNote;
+    if (dto.approved) {
+      if (entry.kind === LifecycleRequestKind.WITHDRAW_TO_DRAFT) {
+        project.lifecycleStatus = ProjectLifecycleStatus.DRAFT;
+      } else if (entry.kind === LifecycleRequestKind.CLOSE) {
+        project.lifecycleStatus = ProjectLifecycleStatus.CLOSED;
+      }
+    }
     await project.save();
     return project.toObject();
   }
@@ -318,7 +531,20 @@ export class ProjectsService implements OnModuleInit {
         project.lifecycleStatus,
         dto.lifecycleStatus,
       );
+      const prev = project.lifecycleStatus;
       project.lifecycleStatus = dto.lifecycleStatus;
+      if (
+        dto.lifecycleStatus === ProjectLifecycleStatus.REJECTED &&
+        dto.rejectionComment !== undefined
+      ) {
+        project.rejectionComment = dto.rejectionComment;
+      }
+      if (
+        prev === ProjectLifecycleStatus.REJECTED &&
+        dto.lifecycleStatus !== ProjectLifecycleStatus.REJECTED
+      ) {
+        project.rejectionComment = undefined;
+      }
     }
     if (dto.releaseState) {
       project.releaseState = dto.releaseState;
@@ -365,7 +591,7 @@ export class ProjectsService implements OnModuleInit {
   // ============================================================
 
   async castVote(projectId: string, dto: CastVoteDto, actor: AuthUser) {
-    if (actor.role !== UserRole.STUDENT) {
+    if (!actorHasRole(actor, UserRole.STUDENT)) {
       throw new ForbiddenException(VOTE_ERRORS.STUDENT_ONLY);
     }
     if (!VOTE_RANKS.includes(dto.rank as VoteRank)) {
@@ -503,21 +729,31 @@ export class ProjectsService implements OnModuleInit {
     dto: CreateProjectDto,
     actor: AuthUser,
   ): Types.ObjectId | null {
-    if (actor.role === UserRole.SPONSOR) {
+    if (actorHasRole(actor, UserRole.SPONSOR)) {
       return new Types.ObjectId(actor.id);
     }
-    if (actor.role === UserRole.ADMIN && dto.sponsorId) {
+    if (actorHasRole(actor, UserRole.ADMIN) && dto.sponsorId) {
       return new Types.ObjectId(dto.sponsorId);
     }
     return null;
   }
 
   private stripPrivilegedFields<T extends object>(dto: T, actor: AuthUser): T {
-    if (actor.role === UserRole.ADMIN) return { ...dto };
+    if (actorHasRole(actor, UserRole.ADMIN)) return { ...dto };
     const clone = { ...dto } as Record<string, unknown>;
     delete clone.sponsorId;
+    // Non-admins cannot set lifecycle-adjacent enums via PATCH (admin uses
+    // PATCH /status). Applies to instructors too — unchanged from before.
     delete clone.releaseState;
     delete clone.status;
+    // Operational flags: sponsors must not toggle via PATCH; instructors keep
+    // the previous broader update surface.
+    if (actorHasRole(actor, UserRole.SPONSOR)) {
+      delete clone.releaseWave;
+      delete clone.tranches;
+      delete clone.informedSponsor;
+      delete clone.taken;
+    }
     return clone as T;
   }
 
@@ -530,9 +766,42 @@ export class ProjectsService implements OnModuleInit {
       filter.$text = { $search: query.search };
     }
 
-    // Multi-value `lifecycleStatuses` takes precedence over the single-value
-    // `lifecycleStatus` when both are supplied.
-    if (query.lifecycleStatuses) {
+    const publicCatalog = Boolean(
+      viewer && isReleasedOnlyCatalogViewer(viewer, query),
+    );
+
+    if (
+      query.needsAction === 'true' &&
+      viewer &&
+      actorHasRole(viewer, UserRole.ADMIN)
+    ) {
+      if (!filter.$and) filter.$and = [];
+      filter.$and.push({
+        $or: [
+          {
+            lifecycleStatus: {
+              $in: [
+                ProjectLifecycleStatus.PENDING_GUEST_REVIEW,
+                ProjectLifecycleStatus.PENDING_SPONSOR_CONFIRMATION,
+                ProjectLifecycleStatus.SUBMITTED,
+                ProjectLifecycleStatus.UNDER_REVIEW,
+                ProjectLifecycleStatus.APPROVED,
+              ],
+            },
+          },
+          {
+            lifecycleRequests: {
+              $elemMatch: { status: LifecycleRequestStatus.PENDING },
+            },
+          },
+        ],
+      });
+    } else if (publicCatalog) {
+      // Students (and similar catalogue viewers) always see released rows only.
+      filter.lifecycleStatus = ProjectLifecycleStatus.RELEASED;
+    } else if (query.lifecycleStatuses) {
+      // Multi-value `lifecycleStatuses` takes precedence over the single-value
+      // `lifecycleStatus` when both are supplied.
       const arr = query.lifecycleStatuses
         .split(',')
         .map((s) => s.trim())
@@ -557,7 +826,7 @@ export class ProjectsService implements OnModuleInit {
     if (query.mine === 'true' && viewer?.id) {
       filter.createdBy = new Types.ObjectId(viewer.id);
     }
-    if (query.createdById && viewer?.role === UserRole.ADMIN) {
+    if (query.createdById && viewer && actorHasRole(viewer, UserRole.ADMIN)) {
       if (!Types.ObjectId.isValid(query.createdById)) {
         throw new BadRequestException(PROJECT_ERRORS.INVALID_CREATED_BY_ID);
       }
@@ -570,7 +839,7 @@ export class ProjectsService implements OnModuleInit {
     //   sponsor B's projects by crafting a request parameter.
     const resolveSponsorParam = (raw: string): string | null => {
       if (raw === 'me') return viewer?.id ?? null;
-      if (viewer?.role === UserRole.ADMIN) {
+      if (viewer && actorHasRole(viewer, UserRole.ADMIN)) {
         if (!Types.ObjectId.isValid(raw)) {
           throw new BadRequestException(PROJECT_ERRORS.INVALID_SPONSOR_ID);
         }
@@ -580,7 +849,44 @@ export class ProjectsService implements OnModuleInit {
     };
     if (query.sponsorId) {
       const targetId = resolveSponsorParam(query.sponsorId);
-      if (targetId) filter.sponsor = new Types.ObjectId(targetId);
+      if (targetId) {
+        const selfSponsorMine =
+          viewer &&
+          actorHasRole(viewer, UserRole.SPONSOR) &&
+          targetId === viewer.id;
+        if (selfSponsorMine) {
+          // Align with findOne: rows bound by sponsor id OR guest handoff email
+          // (sponsor may still be null after approve if upsertSponsorFromGuest failed).
+          if (!filter.$and) filter.$and = [];
+          const emailNorm = viewer.email.trim().toLowerCase();
+          filter.$and.push({
+            $or: [
+              { sponsor: new Types.ObjectId(targetId) },
+              {
+                $and: [
+                  {
+                    lifecycleStatus: {
+                      $in: [
+                        ProjectLifecycleStatus.PENDING_GUEST_REVIEW,
+                        ProjectLifecycleStatus.PENDING_SPONSOR_CONFIRMATION,
+                      ],
+                    },
+                  },
+                  { 'guestContact.email': emailNorm },
+                  {
+                    $or: [
+                      { sponsor: null },
+                      { sponsor: { $exists: false } },
+                    ],
+                  },
+                ],
+              },
+            ],
+          });
+        } else {
+          filter.sponsor = new Types.ObjectId(targetId);
+        }
+      }
     }
     if (query.excludeSponsorId) {
       const targetId = resolveSponsorParam(query.excludeSponsorId);
@@ -594,9 +900,18 @@ export class ProjectsService implements OnModuleInit {
     // Soft-delete filter: only non-deleted rows by default. Admins may
     // explicitly pass includeDeleted=true to see everything.
     const includeDeleted =
-      viewer?.role === UserRole.ADMIN && query.includeDeleted === 'true';
+      viewer &&
+      actorHasRole(viewer, UserRole.ADMIN) &&
+      query.includeDeleted === 'true';
     if (!includeDeleted) {
       filter.deletedAt = null;
+    }
+
+    if (!this.mayIncludeClosedProjects(viewer, query)) {
+      if (!filter.$and) filter.$and = [];
+      filter.$and.push({
+        lifecycleStatus: { $ne: ProjectLifecycleStatus.CLOSED },
+      });
     }
 
     return filter;
@@ -612,12 +927,122 @@ export class ProjectsService implements OnModuleInit {
     doc: Record<string, unknown>,
     viewer?: AuthUser,
   ) {
-    const shouldMask = !viewer || viewer.role === UserRole.STUDENT;
-    if (!shouldMask) return doc;
     const masked: Record<string, unknown> = { ...doc };
-    delete masked.instructorNotes;
-    delete masked.guestContact;
+    // Primary `role` keeps masking aligned with the UI shell (student browse).
+    if (!viewer || viewer.role === UserRole.STUDENT) {
+      delete masked.instructorNotes;
+      delete masked.guestContact;
+    }
+    if (this.shouldHideRejectionComment(masked, viewer)) {
+      delete masked.rejectionComment;
+    }
     return masked;
+  }
+
+  /** Rejection rationale is visible to admins and to the owning sponsor only. */
+  private shouldHideRejectionComment(
+    doc: Record<string, unknown>,
+    viewer?: AuthUser,
+  ): boolean {
+    if (!viewer) return true;
+    if (actorHasRole(viewer, UserRole.ADMIN)) return false;
+    if (actorHasRole(viewer, UserRole.INSTRUCTOR)) return true;
+    const sid = this.sponsorIdFromDoc(doc);
+    if (
+      actorHasRole(viewer, UserRole.SPONSOR) &&
+      (sid === viewer.id || this.isGuestPipelineSponsorByEmail(doc, viewer))
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  private sponsorIdFromDoc(doc: Record<string, unknown>): string | null {
+    const s = doc.sponsor;
+    if (!s) return null;
+    if (typeof s === 'string') return s;
+    if (typeof s === 'object' && s !== null && '_id' in s) {
+      const raw = (s as { _id: unknown })._id;
+      if (raw && typeof (raw as { toString?: () => string }).toString === 'function') {
+        return String((raw as { toString: () => string }).toString());
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Guest handoff: `guestContact.email` matches the actor (case-insensitive).
+   * Used when `project.sponsor` is not set yet or for list/detail parity.
+   */
+  private guestContactEmailMatchesActor(
+    project: { guestContact?: { email?: string } | null },
+    actor: AuthUser,
+  ): boolean {
+    const guestEmail = project.guestContact?.email?.trim().toLowerCase();
+    if (!guestEmail) return false;
+    return actor.email.trim().toLowerCase() === guestEmail;
+  }
+
+  private isGuestPipelineSponsorByEmail(
+    doc: Record<string, unknown>,
+    viewer: AuthUser,
+  ): boolean {
+    if (!actorHasRole(viewer, UserRole.SPONSOR)) return false;
+    const status = doc.lifecycleStatus as ProjectLifecycleStatus | undefined;
+    if (
+      status !== ProjectLifecycleStatus.PENDING_GUEST_REVIEW &&
+      status !== ProjectLifecycleStatus.PENDING_SPONSOR_CONFIRMATION
+    ) {
+      return false;
+    }
+    const gc = doc.guestContact as { email?: string } | null | undefined;
+    const guestEmail = gc?.email?.trim().toLowerCase();
+    if (!guestEmail) return false;
+    return viewer.email.trim().toLowerCase() === guestEmail;
+  }
+
+  /**
+   * Students and anonymous viewers may only load `released` proposals; staff
+   * and the owning sponsor may load earlier lifecycle stages.
+   */
+  private assertPublicDetailVisibility(
+    doc: Record<string, unknown>,
+    viewer?: AuthUser,
+  ): void {
+    if (doc.lifecycleStatus === ProjectLifecycleStatus.RELEASED) return;
+    const sponsorIdMatch =
+      viewer != null &&
+      actorHasRole(viewer, UserRole.SPONSOR) &&
+      this.sponsorIdFromDoc(doc) === viewer.id;
+    const guestEmailMatch =
+      viewer != null && this.isGuestPipelineSponsorByEmail(doc, viewer);
+    const allowed =
+      viewer != null &&
+      (actorHasRole(viewer, UserRole.ADMIN) ||
+        actorHasRole(viewer, UserRole.INSTRUCTOR) ||
+        sponsorIdMatch ||
+        guestEmailMatch);
+    if (!allowed) {
+      throw new NotFoundException(PROJECT_ERRORS.NOT_FOUND);
+    }
+  }
+
+  private mayIncludeClosedProjects(
+    viewer: AuthUser | undefined,
+    query: ListProjectsDto,
+  ): boolean {
+    if (query.includeClosed !== 'true') return false;
+    if (!viewer) return false;
+    if (actorHasRole(viewer, UserRole.ADMIN)) return true;
+    if (
+      actorHasRole(viewer, UserRole.SPONSOR) &&
+      (query.mine === 'true' ||
+        query.sponsorId === 'me' ||
+        query.sponsorId === viewer.id)
+    ) {
+      return true;
+    }
+    return false;
   }
 
   private async loadOrThrow(
@@ -639,11 +1064,11 @@ export class ProjectsService implements OnModuleInit {
   }
 
   private assertCanEdit(project: ProjectDocument, actor: AuthUser): void {
-    if (actor.role === UserRole.ADMIN) return;
+    if (actorHasRole(actor, UserRole.ADMIN)) return;
     // instructor can only write instructorNotes; the field-level check happens
     // in update(), so simply allow them through the edit gate here.
-    if (actor.role === UserRole.INSTRUCTOR) return;
-    if (actor.role === UserRole.SPONSOR) {
+    if (actorHasRole(actor, UserRole.INSTRUCTOR)) return;
+    if (actorHasRole(actor, UserRole.SPONSOR)) {
       // Ownership is determined by project.sponsor only. Sponsors have no
       // self-service signup, so every path that puts a project in the
       // system ends up setting project.sponsor to the owner:
@@ -663,7 +1088,7 @@ export class ProjectsService implements OnModuleInit {
   }
 
   private assertAdmin(actor: AuthUser): void {
-    if (actor.role !== UserRole.ADMIN) {
+    if (!actorHasRole(actor, UserRole.ADMIN)) {
       throw new ForbiddenException('Admin only');
     }
   }
@@ -810,7 +1235,7 @@ export class ProjectsService implements OnModuleInit {
         skillsRequired: ['Embedded C', 'BLE', 'React'],
         budgetAllocation: 'Approx. $800 for prototype and sensors',
         external: false,
-        lifecycleStatus: ProjectLifecycleStatus.SUBMITTED,
+        lifecycleStatus: ProjectLifecycleStatus.RELEASED,
         releaseState: ReleaseState.FINAL,
       },
       {
@@ -829,7 +1254,7 @@ export class ProjectsService implements OnModuleInit {
         meetingFrequency: Frequency.FORTNIGHTLY,
         skillsRequired: ['Next.js', 'Mongo', 'UX design'],
         budgetAllocation: 'Approx. $300 including illustration outsourcing',
-        lifecycleStatus: ProjectLifecycleStatus.SUBMITTED,
+        lifecycleStatus: ProjectLifecycleStatus.RELEASED,
         releaseState: ReleaseState.FINAL,
       },
       {

@@ -56,6 +56,7 @@ const STATUS_STYLES: Record<string, string> = {
   approved: "bg-green-100 text-green-800",
   rejected: "bg-red-100 text-red-800",
   released: "bg-emerald-100 text-emerald-800",
+  closed: "bg-zinc-200 text-zinc-800",
 }
 
 export default function AdminAllProjectsPage() {
@@ -79,6 +80,8 @@ export default function AdminAllProjectsPage() {
   const [search, setSearch] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [includeDeleted, setIncludeDeleted] = useState(false)
+  const [includeClosed, setIncludeClosed] = useState(false)
+  const [needsAction, setNeedsAction] = useState(false)
 
   useEffect(() => {
     // Simple debounce: wait 300ms after typing stops before re-querying so
@@ -94,8 +97,19 @@ export default function AdminAllProjectsPage() {
     if (release) q.releaseState = release
     if (debouncedSearch) q.search = debouncedSearch
     if (includeDeleted) q.includeDeleted = true
+    if (includeClosed) q.includeClosed = true
+    if (needsAction) q.needsAction = true
     return q
-  }, [page, lifecycle, degree, release, debouncedSearch, includeDeleted])
+  }, [
+    page,
+    lifecycle,
+    degree,
+    release,
+    debouncedSearch,
+    includeDeleted,
+    includeClosed,
+    needsAction,
+  ])
 
   // Data fetch. The async work is wrapped in an IIFE so every setState call
   // lives inside an async callback rather than synchronously in the effect
@@ -303,18 +317,44 @@ export default function AdminAllProjectsPage() {
               />
             </div>
           </div>
-          <label className="mt-3 inline-flex select-none items-center gap-2 text-sm text-muted-foreground">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-input accent-primary"
-              checked={includeDeleted}
-              onChange={(e) => {
-                setIncludeDeleted(e.target.checked)
-                resetToPageOne()
-              }}
-            />
-            Include soft-deleted projects
-          </label>
+          <div className="mt-3 flex flex-col gap-2 text-sm text-muted-foreground">
+            <label className="inline-flex select-none items-center gap-2">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-input accent-primary"
+                checked={includeDeleted}
+                onChange={(e) => {
+                  setIncludeDeleted(e.target.checked)
+                  resetToPageOne()
+                }}
+              />
+              Include soft-deleted projects
+            </label>
+            <label className="inline-flex select-none items-center gap-2">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-input accent-primary"
+                checked={includeClosed}
+                onChange={(e) => {
+                  setIncludeClosed(e.target.checked)
+                  resetToPageOne()
+                }}
+              />
+              Include closed projects
+            </label>
+            <label className="inline-flex select-none items-center gap-2">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-input accent-primary"
+                checked={needsAction}
+                onChange={(e) => {
+                  setNeedsAction(e.target.checked)
+                  resetToPageOne()
+                }}
+              />
+              Needs action (ops inbox)
+            </label>
+          </div>
         </CardHeader>
         <CardContent>
           <Table>

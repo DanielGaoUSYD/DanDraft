@@ -16,7 +16,34 @@ export const LIFECYCLE_STATUSES = [
   'approved',
   'rejected',
   'released',
+  'closed',
 ] as const;
+
+/**
+ * Admin PATCH lifecycle transitions from each state.
+ * Keep in sync with backend `LIFECYCLE_TRANSITIONS` (projects.constants.ts).
+ */
+export const LIFECYCLE_ALLOWED_TRANSITIONS: Record<
+  LifecycleStatus,
+  readonly LifecycleStatus[]
+> = {
+  draft: ['submitted'],
+  pending_guest_review: ['pending_sponsor_confirmation', 'rejected'],
+  pending_sponsor_confirmation: ['submitted', 'rejected'],
+  submitted: ['under_review', 'rejected', 'draft', 'closed'],
+  under_review: ['approved', 'rejected', 'closed'],
+  approved: ['released', 'closed'],
+  rejected: ['draft', 'closed'],
+  released: [],
+  closed: ['draft'],
+} as const;
+
+/** Sponsor-submitted requests (mirror backend enums). */
+export const LIFECYCLE_REQUEST_KINDS = [
+  'withdraw_to_draft',
+  'close',
+] as const;
+export type LifecycleRequestKind = (typeof LIFECYCLE_REQUEST_KINDS)[number];
 export type LifecycleStatus = (typeof LIFECYCLE_STATUSES)[number];
 
 export const RELEASE_STATES = ['Draft', 'Final'] as const;
@@ -84,6 +111,17 @@ export type ProjectSummary = {
   // Soft-delete timestamp; admins see these rows only when
   // passing `includeDeleted=true`.
   deletedAt?: string | null;
+
+  rejectionComment?: string | null;
+  lifecycleRequests?: Array<{
+    _id: string;
+    kind: LifecycleRequestKind;
+    requestedAt: string;
+    sponsorNote?: string;
+    status: 'pending' | 'approved' | 'rejected';
+    resolvedAt?: string;
+    adminNote?: string;
+  }>;
 };
 
 export type ListResponse = {
@@ -116,17 +154,25 @@ export type ListParams = {
   sponsorId?: string;
   excludeSponsorId?: string;
   includeDeleted?: boolean;
+  includeClosed?: boolean;
+  needsAction?: boolean;
 };
 
 export function listProjects(params: ListParams = {}): Promise<ListResponse> {
   // Booleans can't flow through URLSearchParams cleanly; coerce to 'true'.
   // Everything else is passed through as-is.
-  const { includeDeleted, ...rest } = params;
+  const { includeDeleted, includeClosed, needsAction, ...rest } = params;
   const query: Record<string, string | number | boolean | null | undefined> = {
     ...rest,
   };
   if (includeDeleted !== undefined) {
     query.includeDeleted = includeDeleted ? 'true' : undefined;
+  }
+  if (includeClosed !== undefined) {
+    query.includeClosed = includeClosed ? 'true' : undefined;
+  }
+  if (needsAction !== undefined) {
+    query.needsAction = needsAction ? 'true' : undefined;
   }
   return apiRequest<ListResponse>('/projects', { query });
 }
@@ -255,9 +301,49 @@ export function confirmSponsor(
   });
 }
 
+/** Sponsor backs out of `pending_sponsor_confirmation` into `draft`. */
+export function sponsorWithdrawToDraft(id: string): Promise<ProjectSummary> {
+  return apiRequest<ProjectSummary>(
+    `/projects/${id}/sponsor-withdraw-to-draft`,
+    { method: 'POST' },
+  );
+}
+
+/** Draft → `submitted` (sponsor owner or admin). */
+export function submitProjectForReview(id: string): Promise<ProjectSummary> {
+  return apiRequest<ProjectSummary>(`/projects/${id}/submit-for-review`, {
+    method: 'POST',
+  });
+}
+
+export function submitLifecycleRequest(
+  id: string,
+  body: { kind: LifecycleRequestKind; sponsorNote?: string },
+): Promise<ProjectSummary> {
+  return apiRequest<ProjectSummary>(`/projects/${id}/lifecycle-requests`, {
+    method: 'POST',
+    body,
+  });
+}
+
+export function resolveLifecycleRequest(
+  id: string,
+  requestId: string,
+  body: { approved: boolean; adminNote?: string },
+): Promise<ProjectSummary> {
+  return apiRequest<ProjectSummary>(
+    `/projects/${id}/lifecycle-requests/${requestId}/resolve`,
+    { method: 'POST', body },
+  );
+}
+
 export function updateLifecycleStatus(
   id: string,
-  dto: { lifecycleStatus?: LifecycleStatus; releaseState?: ReleaseState },
+  dto: {
+    lifecycleStatus?: LifecycleStatus;
+    releaseState?: ReleaseState;
+    rejectionComment?: string;
+  },
 ): Promise<ProjectSummary> {
   return apiRequest<ProjectSummary>(`/projects/${id}/status`, {
     method: 'PATCH',

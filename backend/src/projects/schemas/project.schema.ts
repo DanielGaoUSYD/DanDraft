@@ -28,6 +28,19 @@ export enum ProjectLifecycleStatus {
   APPROVED = 'approved',
   REJECTED = 'rejected',
   RELEASED = 'released',
+  CLOSED = 'closed',
+}
+
+// Sponsor-initiated workflow requests (withdraw to draft / close) pending admin resolution.
+export enum LifecycleRequestKind {
+  WITHDRAW_TO_DRAFT = 'withdraw_to_draft',
+  CLOSE = 'close',
+}
+
+export enum LifecycleRequestStatus {
+  PENDING = 'pending',
+  APPROVED = 'approved',
+  REJECTED = 'rejected',
 }
 
 export enum ReleaseState {
@@ -80,6 +93,36 @@ export class GuestContact {
   organization?: string;
 }
 const GuestContactSchema = SchemaFactory.createForClass(GuestContact);
+
+@Schema({ _id: true })
+export class LifecycleRequest {
+  _id?: Types.ObjectId;
+
+  @Prop({ required: true, enum: LifecycleRequestKind })
+  kind: LifecycleRequestKind;
+
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  requestedBy: Types.ObjectId;
+
+  @Prop({ type: Date, required: true })
+  requestedAt: Date;
+
+  @Prop({ trim: true })
+  sponsorNote?: string;
+
+  @Prop({
+    enum: LifecycleRequestStatus,
+    default: LifecycleRequestStatus.PENDING,
+  })
+  status: LifecycleRequestStatus;
+
+  @Prop({ type: Date })
+  resolvedAt?: Date;
+
+  @Prop({ trim: true })
+  adminNote?: string;
+}
+const LifecycleRequestSchema = SchemaFactory.createForClass(LifecycleRequest);
 
 // ===== Main document =====
 
@@ -222,6 +265,14 @@ export class Project {
   // 35. Instructor Notes - writable only by instructor/admin; hidden from students.
   @Prop()
   instructorNotes?: string;
+
+  // Admin rejection rationale; visible only to sponsor (owner) and admins.
+  @Prop({ trim: true })
+  rejectionComment?: string;
+
+  // Sponsor-submitted withdraw/close requests awaiting admin decision.
+  @Prop({ type: [LifecycleRequestSchema], default: [] })
+  lifecycleRequests: LifecycleRequest[];
 
   // ===== Audit fields =====
 
