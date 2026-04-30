@@ -3,7 +3,7 @@
 // Student-side project detail page. Students get a read-only view plus voting.
 
 import { use } from "react"
-import { ProjectDetail } from "@/components/projects/project-detail"
+import { ProjectDetail } from "@/features/projects/components/project-detail"
 
 export default function StudentProjectDetailPage({
   params,

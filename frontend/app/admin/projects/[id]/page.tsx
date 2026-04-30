@@ -3,7 +3,7 @@
 // Admin-side project detail page: all fields plus lifecycle / release-state controls.
 
 import { use } from "react"
-import { ProjectDetail } from "@/components/projects/project-detail"
+import { ProjectDetail } from "@/features/projects/components/project-detail"
 
 export default function AdminProjectDetailPage({
   params,

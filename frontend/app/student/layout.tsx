@@ -1,8 +1,8 @@
 "use client"
 
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar"
-import { StudentSidebar } from "@/components/student/student-sidebar"
-import { RoleSwitcher } from "@/components/common/role-switcher"
+import { StudentSidebar } from "@/shell/sidebars/student-sidebar"
+import { RoleSwitcher } from "@/shell/role-switcher"
 
 export default function StudentLayout({
   children,

@@ -1,4 +1,4 @@
-import { ComingSoon } from "@/components/common/coming-soon"
+import { ComingSoon } from "@/shared/components/coming-soon"
 
 export default function AdminProjectsProgressPage() {
   return (

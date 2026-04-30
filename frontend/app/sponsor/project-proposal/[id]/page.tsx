@@ -5,7 +5,7 @@
 // viewerRole + ownership.
 
 import { use } from "react"
-import { ProjectDetail } from "@/components/projects/project-detail"
+import { ProjectDetail } from "@/features/projects/components/project-detail"
 
 export default function SponsorProjectDetailPage({
   params,

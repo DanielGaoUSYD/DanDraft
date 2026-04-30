@@ -1,6 +1,6 @@
 "use client"
 
-import { UsersListView } from "@/components/admin/users-list-view"
+import { UsersListView } from "@/features/users/components/users-list-view"
 
 export default function AdminAllUsersPage() {
   return (

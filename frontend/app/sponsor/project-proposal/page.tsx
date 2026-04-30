@@ -25,7 +25,7 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { listProjects, type ProjectSummary } from "@/lib/api/projects"
 import { ApiError } from "@/lib/api/client"
-import { Pagination, DEFAULT_PAGE_SIZE } from "@/components/common/pagination"
+import { Pagination, DEFAULT_PAGE_SIZE } from "@/shared/components/pagination"
 
 const STATUS_STYLES: Record<string, string> = {
   draft: "bg-slate-100 text-slate-800",

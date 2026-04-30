@@ -1,10 +1,10 @@
 "use client"
 
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar"
-import { AdminSidebar } from "@/components/admin/admin-sidebar"
-import { BackButton } from "@/components/admin/back-button"
-import { ForwardButton } from "@/components/admin/forward-button"
-import { RoleSwitcher } from "@/components/common/role-switcher"
+import { AdminSidebar } from "@/shell/sidebars/admin-sidebar"
+import { BackButton } from "@/shell/navigation/back-button"
+import { ForwardButton } from "@/shell/navigation/forward-button"
+import { RoleSwitcher } from "@/shell/role-switcher"
 
 export default function AdminLayout({
   children,

@@ -29,8 +29,8 @@ import {
   type ProjectSummary,
 } from "@/lib/api/projects"
 import { ApiError } from "@/lib/api/client"
-import { Pagination, DEFAULT_PAGE_SIZE } from "@/components/common/pagination"
-import { TempPasswordDialog } from "@/components/admin/temp-password-dialog"
+import { Pagination, DEFAULT_PAGE_SIZE } from "@/shared/components/pagination"
+import { TempPasswordDialog } from "@/features/users/components/temp-password-dialog"
 
 const REVIEW_STATUSES = "pending_guest_review,pending_sponsor_confirmation"
 

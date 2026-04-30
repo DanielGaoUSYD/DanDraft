@@ -23,7 +23,7 @@ import {
 import { ApiError } from "@/lib/api/client"
 import type { UserRole } from "@/lib/api/auth"
 import { adminListUsers, displayNameOf, type Me } from "@/lib/api/users"
-import { Pagination, DEFAULT_PAGE_SIZE } from "@/components/common/pagination"
+import { Pagination, DEFAULT_PAGE_SIZE } from "@/shared/components/pagination"
 import { NewUserDialog } from "./new-user-dialog"
 
 const ROLE_FILTERS: { value: "" | UserRole; label: string }[] = [

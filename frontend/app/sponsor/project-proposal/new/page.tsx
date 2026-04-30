@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { ProjectForm } from "@/components/projects/project-form"
+import { ProjectForm } from "@/features/projects/components/project-form"
 import { createProject, type ProjectFormInput } from "@/lib/api/projects"
 
 export default function SponsorNewProposalPage() {

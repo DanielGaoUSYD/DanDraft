@@ -23,7 +23,7 @@ import {
   type ProjectSummary,
 } from "@/lib/api/projects"
 import { ApiError } from "@/lib/api/client"
-import { Pagination, DEFAULT_PAGE_SIZE } from "@/components/common/pagination"
+import { Pagination, DEFAULT_PAGE_SIZE } from "@/shared/components/pagination"
 
 // Explicit filter for clarity; the backend also enforces released-only lists.
 const VOTABLE_STATUSES = "released"

@@ -29,7 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Pagination } from "@/components/common/pagination"
+import { Pagination } from "@/shared/components/pagination"
 import { ApiError } from "@/lib/api/client"
 import {
   getExplorerTable,
